@@ -1,0 +1,48 @@
+{
+  "name": "bimy-sdk",
+  "version": "1.0.0",
+  "description": "The BIMy editor on your own page: one file, no dependencies, in a frame with memory of its own.",
+  "license": "MIT",
+  "author": "BIMy.ai (https://bimy.ai)",
+  "homepage": "https://bimy.app/docs/sdk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bimy-ai/bimy-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Bimy-ai/bimy-sdk/issues"
+  },
+  "keywords": [
+    "bim",
+    "ifc",
+    "floor-plan",
+    "editor",
+    "embed",
+    "iframe",
+    "web-component",
+    "sdk"
+  ],
+  "type": "module",
+  "main": "./bimy.js",
+  "module": "./bimy.js",
+  "types": "./bimy.d.ts",
+  "exports": {
+    ".": {
+      "types": "./bimy.d.ts",
+      "default": "./bimy.js"
+    }
+  },
+  "files": [
+    "bimy.js",
+    "bimy.d.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": true,
+  "scripts": {
+    "test": "node --test test/",
+    "check": "node --check bimy.js",
+    "serve": "node examples/serve.mjs"
+  }
+}

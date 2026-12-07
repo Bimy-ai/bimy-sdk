@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BIMy SDK: the element</title>
+    <style>
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2430; background: #f6f6f9; }
+      main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+      bimy-editor { height: 70vh; min-height: 480px; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 40px -12px #0004; }
+      code { background: #0001; padding: 1px 5px; border-radius: 6px; }
+    </style>
+    <!--
+      On your own site, load the hosted copy instead:
+      <script type="module" src="https://bimy.app/sdk.js"></script>
+    -->
+    <script type="module" src="../bimy.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>The editor, from one element</h1>
+      <p>
+        This page is two lines: the script, and <code>&lt;bimy-editor&gt;</code>. With no
+        <code>project</code> attribute the editor opens on its start screen: drop a floor plan on it.
+      </p>
+
+      <bimy-editor></bimy-editor>
+
+      <p id="where">Starting…</p>
+    </main>
+
+    <script type="module">
+      const editor = document.querySelector('bimy-editor');
+      const where = document.querySelector('#where');
+      editor.addEventListener('bimy-route', (e) => { where.textContent = `The editor is at ${e.detail.path}`; });
+      editor.addEventListener('bimy-scan', (e) => {
+        if (e.detail) where.textContent = `Scan of ${e.detail.fileName}: ${e.detail.status} ${e.detail.percent}%`;
+      });
+      editor.addEventListener('bimy-error', (e) => { where.textContent = `${e.detail.code}: ${e.detail.message}`; });
+    </script>
+  </body>
+</html>

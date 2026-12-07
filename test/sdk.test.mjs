@@ -1,0 +1,374 @@
+// The host's end of the protocol, driven without a browser.
+//
+//   node --test test/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom } from './fake-dom.mjs';
+
+const HOST = 'https://host.example';
+const BIMY = 'https://bimy.app';
+const dom = installDom({ origin: HOST });
+const sdk = await import('../bimy.js');
+const { createEditor, mount, BimyError, PROTOCOL, version } = sdk;
+
+const TAG = 'bimy:sdk';
+/** How many listeners of ours the page is carrying (the fake window is shared by every test here). */
+const listening = () => (dom.window.listeners.get('message') || []).length + (dom.document.listeners.get('visibilitychange') || []).length;
+/** Let promise callbacks and queued microtasks run. */
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+/** One editor in a fresh box, with the frame's side of the conversation in hand. */
+function open(options = {}, { timers = null } = {}) {
+  const box = dom.box();
+  const editor = createEditor(box, options);
+  const frame = () => box.find('iframe');
+  const channel = () => decodeURIComponent(new URL(frame().src).hash.slice(3));
+  /** A message as the frame would send it. */
+  const say = (data, { origin = editor.origin, source = frame()?.contentWindow, c = channel() } = {}) =>
+    dom.window.dispatch('message', { data: { tag: TAG, v: PROTOCOL, c, ...data }, origin, source });
+  /** What the SDK posted to the frame. */
+  const posted = () => frame().contentWindow.posted;
+  const start = async () => {
+    say({ type: 'hello' });
+    say({ type: 'ready', app: '9.9.9' });
+    await editor.ready;
+  };
+  return { box, editor, frame, channel, say, posted, start, timers };
+}
+
+test('the frame it makes: BIMy\'s frame document, this version, a channel of its own', () => {
+  const { editor, frame, channel } = open({ project: 'abc' });
+  const url = new URL(frame().src);
+  assert.equal(url.origin, BIMY);
+  assert.equal(url.pathname, '/embed/frame.html');
+  assert.equal(url.searchParams.get('sdk'), version);
+  assert.match(channel(), /^[0-9a-f-]{20,}$/i);
+  assert.equal(frame().title, 'BIMy editor');
+  assert.match(frame().allow, /clipboard-write/);
+  assert.equal(editor.status, 'loading');
+  assert.equal(editor.iframe, frame());
+  // Nothing about the project is in the URL: it goes in the first message.
+  assert.ok(!frame().src.includes('abc'));
+  editor.destroy();
+});
+
+test('hello is answered with init, to BIMy\'s origin, carrying only what the frame acts on', () => {
+  const { editor, say, posted } = open({
+    project: 'abc', theme: 'dark', uiScale: '1.2', support: 'host', sample: 'house', scratch: false,
+    overlay: false, title: 'Our editor', timeout: 5000, lazy: false, anything: 'else',
+  });
+  say({ type: 'hello' });
+  assert.equal(posted().length, 1);
+  const { message, to } = posted()[0];
+  assert.equal(to, BIMY);
+  assert.deepEqual(message, {
+    tag: TAG, v: PROTOCOL, c: message.c, type: 'init', sdk: version,
+    props: { projectId: 'abc', theme: 'dark', uiScale: 1.2, support: 'host', sample: 'house', scratch: false },
+  });
+  editor.destroy();
+});
+
+test('ready resolves `ready` with the editor and says which app is in the frame', async () => {
+  const { editor, say } = open();
+  let told = null;
+  editor.on('ready', (e) => { told = e; });
+  say({ type: 'hello' });
+  say({ type: 'ready', app: '2026.12.7' });
+  assert.equal(await editor.ready, editor);
+  assert.equal(editor.status, 'ready');
+  assert.equal(editor.appVersion, '2026.12.7');
+  assert.equal(told, editor);
+  editor.destroy();
+});
+
+test('only its own frame is listened to: another window, origin, channel or tag is not', async () => {
+  const { editor, say, frame, posted } = open();
+  say({ type: 'hello' }, { source: { postMessage() {} } });
+  say({ type: 'hello' }, { origin: 'https://evil.example' });
+  say({ type: 'hello' }, { c: 'another-channel' });
+  dom.window.dispatch('message', { data: { type: 'hello' }, origin: BIMY, source: frame().contentWindow });
+  dom.window.dispatch('message', { data: null, origin: BIMY, source: frame().contentWindow });
+  assert.equal(posted().length, 0);
+  assert.equal(editor.status, 'loading');
+  editor.destroy();
+});
+
+test('events reach listeners; a state event is replayed to one added late; on() returns the way out', async () => {
+  const { editor, say, start } = open();
+  await start();
+  const seen = [];
+  const stop = editor.on('route', (r) => seen.push(r.path));
+  // A listener of the page that throws is reported and does not stop the others.
+  const broken = editor.on('route', () => { throw new Error('a listener of the page is broken'); });
+  const reported = [];
+  const report = console.error;
+  console.error = (...args) => reported.push(String(args[0]));
+  try {
+    say({ type: 'event', name: 'route', payload: { name: 'new', path: '/new', params: {} } });
+    say({ type: 'event', name: 'scan', payload: { projectId: 'p', status: 'analyzing', phase: 'walls', percent: 40, fileName: 'a.pdf', error: '' } });
+  } finally {
+    console.error = report;
+  }
+  broken();
+  assert.equal(reported.length, 1);
+  assert.match(reported[0], /'route' listener failed/);
+  assert.deepEqual(seen, ['/new']);
+  assert.equal(editor.state.route.path, '/new');
+  assert.equal(editor.state.scan.percent, 40);
+  assert.equal(editor.state.user, null);
+
+  const late = [];
+  editor.on('scan', (s) => late.push(s.status));
+  await settle();
+  assert.deepEqual(late, ['analyzing']);
+
+  stop();
+  say({ type: 'event', name: 'route', payload: { name: 'home', path: '/', params: {} } });
+  assert.deepEqual(seen, ['/new']);
+  // `interact` is a moment, not a state: nothing is replayed.
+  say({ type: 'event', name: 'interact', payload: null });
+  const after = [];
+  editor.on('interact', () => after.push(1));
+  await settle();
+  assert.deepEqual(after, []);
+  editor.destroy();
+});
+
+test('a method is a call with an id, settled by the result that carries the same id', async () => {
+  const { editor, say, posted, start } = open();
+  await start();
+  const before = posted().length;
+  const commands = editor.commands();
+  const opening = editor.openProject('a b/c');
+  const theme = editor.setTheme('dark');
+  const calls = posted().slice(before).map((p) => p.message);
+  assert.deepEqual(calls.map((m) => [m.type, m.method, m.args]), [
+    ['call', 'commands', []],
+    ['call', 'navigate', ['/projects/a%20b%2Fc']],
+    ['call', 'setTheme', ['dark']],
+  ]);
+  assert.ok(posted().every((p) => p.to === BIMY));
+  say({ type: 'result', id: calls[1].id, ok: true, value: null });
+  say({ type: 'result', id: calls[0].id, ok: true, value: [{ id: 'app.new', title: 'New project', enabled: true }] });
+  say({ type: 'result', id: calls[2].id, ok: false, error: 'Unknown theme.' });
+  assert.deepEqual(await commands, [{ id: 'app.new', title: 'New project', enabled: true }]);
+  assert.equal(await opening, null);
+  await assert.rejects(theme, (e) => e instanceof BimyError && e.code === 'call_failed' && e.message === 'Unknown theme.');
+  // An answer nobody is waiting for is not an error.
+  say({ type: 'result', id: 999, ok: true });
+  editor.destroy();
+});
+
+test('a method before the editor is up is refused at once', async () => {
+  const { editor } = open();
+  await assert.rejects(editor.navigate('/'), (e) => e.code === 'not_ready');
+  await assert.rejects(editor.run('x'), (e) => e.code === 'not_ready');
+  editor.destroy();
+});
+
+test('a call the editor never answers times out', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { editor, start } = open();
+  await start();
+  const pending = editor.run('view.fit');
+  t.mock.timers.tick(30000);
+  await assert.rejects(pending, (e) => e.code === 'timeout' && /view\.fit|'run'/.test(e.message));
+  editor.destroy();
+});
+
+test('a frame that loads and never speaks is a site that is not allowed: `blocked`', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const before = listening();
+  const { box, editor, frame } = open();
+  const errors = [];
+  editor.on('error', (e) => errors.push(e.code));
+  frame().dispatch('load');
+  t.mock.timers.tick(3999);
+  assert.equal(editor.status, 'loading');
+  t.mock.timers.tick(1);
+  await assert.rejects(editor.ready, (e) => e instanceof BimyError && e.code === 'blocked' && e.message.includes(HOST) && e.message.includes('https://bimy.app/docs/sdk'));
+  assert.equal(editor.status, 'failed');
+  assert.deepEqual(errors, ['blocked']);
+  assert.equal(box.find('iframe'), null, 'the dead frame is taken off the page');
+  assert.equal(listening(), before);
+  // …and the page says so, with a way to try again.
+  assert.match(box.text(), /could not start here/);
+  assert.ok(box.find('button'));
+  editor.destroy();
+});
+
+test('a frame that says hello in time is not blocked, however long the editor then takes to load', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { editor, frame, say } = open();
+  frame().dispatch('load');
+  say({ type: 'hello' });
+  t.mock.timers.tick(60000);
+  assert.equal(editor.status, 'loading');
+  t.mock.timers.tick(30000);
+  await assert.rejects(editor.ready, (e) => e.code === 'timeout');
+  editor.destroy();
+});
+
+test('`overlay: false` draws nothing, starting or failed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { box, editor, frame } = open({ overlay: false });
+  const drawn = () => box.text().replace(box.find('style').textContent, '').trim();
+  assert.equal(drawn(), '');
+  frame().dispatch('load');
+  t.mock.timers.tick(4000);
+  await assert.rejects(editor.ready);
+  assert.equal(drawn(), '');
+  editor.destroy();
+});
+
+test('the editor saying it could not start fails `ready` with its code', async () => {
+  const { editor, say } = open();
+  say({ type: 'hello' });
+  say({ type: 'fail', code: 'bundle', message: 'The editor could not be loaded.' });
+  await assert.rejects(editor.ready, (e) => e.code === 'bundle' && e.message === 'The editor could not be loaded.');
+  assert.equal(editor.status, 'failed');
+  editor.destroy();
+});
+
+test('silence on a visible page is `unresponsive`; the next word is `responsive`; a hidden page is not silence', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { box, editor, say, posted, start } = open();
+  await start();
+  const seen = [];
+  editor.on('unresponsive', () => seen.push('unresponsive'));
+  editor.on('responsive', () => seen.push('responsive'));
+
+  t.mock.timers.tick(4000);
+  assert.deepEqual(posted().slice(-2).map((p) => p.message.type), ['ping', 'ping']);
+  say({ type: 'pong' });
+  t.mock.timers.tick(14000);
+  assert.deepEqual(seen, []);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(seen, ['unresponsive']);
+  assert.match(box.text(), /stopped responding/);
+  say({ type: 'pong' });
+  assert.deepEqual(seen, ['unresponsive', 'responsive']);
+  assert.ok(!/stopped responding/.test(box.text()));
+
+  // In a background tab nothing is asked, and coming back starts the count again.
+  dom.document.visibilityState = 'hidden';
+  const asked = posted().length;
+  t.mock.timers.tick(60000);
+  assert.equal(posted().length, asked);
+  dom.document.visibilityState = 'visible';
+  dom.document.dispatch('visibilitychange');
+  t.mock.timers.tick(10000);
+  assert.deepEqual(seen, ['unresponsive', 'responsive']);
+  editor.destroy();
+});
+
+test('destroy() takes the frame and everything of ours off the page, and fails what was pending', async () => {
+  const before = listening();
+  const { box, editor, start } = open();
+  await start();
+  assert.equal(listening(), before + 2);
+  const pending = editor.commands();
+  editor.destroy();
+  await assert.rejects(pending, (e) => e.code === 'destroyed');
+  assert.equal(editor.status, 'destroyed');
+  assert.equal(editor.iframe, null);
+  assert.deepEqual(box.all(), []);
+  assert.equal(listening(), before);
+  editor.destroy(); // twice is fine
+  await assert.rejects(editor.navigate('/'), (e) => e.code === 'not_ready');
+});
+
+test('destroy() before the editor is up fails `ready` and leaves no timer behind', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { editor } = open();
+  const errors = [];
+  editor.on('error', (e) => errors.push(e.code));
+  editor.destroy();
+  await assert.rejects(editor.ready, (e) => e.code === 'destroyed');
+  t.mock.timers.tick(120000);
+  assert.deepEqual(errors, []);
+});
+
+test('reload() starts a new frame on a new channel, where the old one was', async () => {
+  const { box, editor, say, frame, channel, posted, start } = open({ project: 'abc' });
+  await start();
+  say({ type: 'event', name: 'route', payload: { name: 'project', path: '/projects/xyz', params: { id: 'xyz' } } });
+  const first = frame();
+  const firstChannel = channel();
+  const pending = editor.commands();
+  const again = editor.reload();
+  await assert.rejects(pending, (e) => e.code === 'reloaded');
+  assert.notEqual(frame(), first);
+  assert.notEqual(channel(), firstChannel);
+  assert.equal(box.all().filter((n) => n.tagName === 'IFRAME').length, 1);
+  say({ type: 'hello' });
+  assert.deepEqual(posted()[0].message.props, { route: '/projects/xyz' });
+  say({ type: 'ready', app: '' });
+  assert.equal(await again, editor);
+  assert.equal(editor.status, 'ready');
+  editor.destroy();
+});
+
+test('`lazy` fetches nothing until the element is about to be seen', () => {
+  const box = dom.box();
+  const editor = createEditor(box, { lazy: true });
+  assert.equal(editor.status, 'idle');
+  assert.equal(box.find('iframe'), null);
+  dom.observers.at(-1).show();
+  assert.equal(editor.status, 'loading');
+  assert.ok(box.find('iframe'));
+  editor.destroy();
+});
+
+test('`origin` picks another deployment; anything that is not a web origin falls back to bimy.app', () => {
+  for (const [given, expected] of [
+    ['https://staging.bimy.app/some/path', 'https://staging.bimy.app'],
+    ['http://localhost:5200', 'http://localhost:5200'],
+    ['javascript:alert(1)', BIMY],
+    ['not a url', BIMY],
+    [undefined, BIMY],
+  ]) {
+    const { editor, frame } = open({ origin: given });
+    assert.equal(editor.origin, expected);
+    assert.equal(new URL(frame().src).origin, expected);
+    editor.destroy();
+  }
+});
+
+test('a container is an element or a selector that matches one', async () => {
+  assert.throws(() => createEditor('#nothing'), (e) => e instanceof BimyError && e.code === 'no_container');
+  assert.throws(() => createEditor(null), (e) => e.code === 'no_container');
+  await assert.rejects(mount('#nothing'), (e) => e.code === 'no_container');
+  const box = dom.box();
+  dom.document.selectors.set('#bimy', box);
+  const editor = createEditor('#bimy');
+  assert.ok(box.find('iframe'));
+  editor.destroy();
+});
+
+test('a container with no height is said so, once, in the console', () => {
+  const box = dom.box();
+  const proto = Object.getPrototypeOf(box);
+  const measure = proto.getBoundingClientRect;
+  const warn = console.warn;
+  const warned = [];
+  console.warn = (...args) => warned.push(args.join(' '));
+  proto.getBoundingClientRect = () => ({ width: 800, height: 0 });
+  try {
+    createEditor(box).destroy();
+  } finally {
+    proto.getBoundingClientRect = measure;
+    console.warn = warn;
+  }
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /no height/);
+});
+
+test('loaded by a script tag, the page gets `window.Bimy`', () => {
+  assert.equal(typeof dom.window.Bimy.mount, 'function');
+  assert.equal(typeof dom.window.Bimy.createEditor, 'function');
+  assert.equal(dom.window.Bimy.version, version);
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+});

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BIMy SDK: from code</title>
+    <style>
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2430; background: #f6f6f9; }
+      main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 320px; }
+      header { grid-column: 1 / -1; }
+      #bimy { height: 72vh; min-height: 480px; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 10px 40px -12px #0004; }
+      aside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; }
+      input, button, select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #0003; background: #fff; }
+      input { flex: 1; min-width: 0; }
+      button { cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      #log { flex: 1; min-height: 200px; max-height: 52vh; margin: 0; padding: 10px; overflow: auto; border-radius: 10px; background: #14171d; color: #d7dbe4; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+      @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>The editor, from code</h1>
+        <p>Open a project made with the API, follow what happens in the editor, and take the editor away again.</p>
+      </header>
+
+      <div id="bimy"></div>
+
+      <aside>
+        <div class="row">
+          <input id="project" placeholder="project id (from the API)" />
+          <button id="open" disabled>Open</button>
+        </div>
+        <div class="row">
+          <button id="start-screen" disabled>Start screen</button>
+          <button id="theme" disabled>Dark / light</button>
+          <button id="commands" disabled>List commands</button>
+        </div>
+        <div class="row">
+          <button id="destroy" disabled>Destroy</button>
+          <button id="mount">Mount</button>
+        </div>
+        <pre id="log" aria-live="polite"></pre>
+      </aside>
+    </main>
+
+    <script type="module">
+      // On your own site: import { mount } from 'https://bimy.app/sdk.js';
+      import { mount } from '../bimy.js';
+
+      const $ = (id) => document.getElementById(id);
+      const log = (...parts) => {
+        $('log').textContent += `${parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}\n`;
+        $('log').scrollTop = $('log').scrollHeight;
+      };
+      const controls = ['open', 'start-screen', 'theme', 'commands', 'destroy'];
+      const enable = (on) => {
+        for (const id of controls) $(id).disabled = !on;
+        $('mount').disabled = on;
+      };
+
+      let editor = null;
+      let dark = false;
+
+      async function start() {
+        $('mount').disabled = true;
+        log('mounting…');
+        try {
+          // ?project=<id> in this page's address opens that project straight away.
+          const project = new URLSearchParams(location.search).get('project') || undefined;
+          editor = await mount('#bimy', { project });
+        } catch (error) {
+          // error.code is stable: 'blocked' means this site is not allowed to show the editor.
+          log('could not start:', error.code, '-', error.message);
+          $('mount').disabled = false;
+          return;
+        }
+        log('ready. BIMy', editor.appVersion);
+        enable(true);
+
+        editor.on('route', (route) => log('route', route.path));
+        editor.on('user', (user) => log('user', user ? (user.anonymous ? 'a guest' : 'signed in') : 'nobody'));
+        editor.on('scan', (scan) => scan && log('scan', scan.status, `${scan.percent}%`, scan.error));
+        editor.on('interact', () => log('the visitor touched the editor'));
+        editor.on('unresponsive', () => log('the editor stopped answering'));
+        editor.on('responsive', () => log('…and is back'));
+      }
+
+      $('mount').onclick = start;
+      $('open').onclick = () => editor.openProject($('project').value.trim()).catch((e) => log(e.message));
+      $('start-screen').onclick = () => editor.navigate('/new');
+      $('theme').onclick = () => editor.setTheme((dark = !dark) ? 'dark' : 'light');
+      $('commands').onclick = async () => {
+        const commands = await editor.commands();
+        log(`${commands.length} commands;`, commands.filter((c) => c.enabled).length, 'can run now. The first few:');
+        for (const c of commands.slice(0, 6)) log(' ', c.id, '-', c.title);
+      };
+      $('destroy').onclick = () => {
+        // The frame goes, and the browser takes back everything it held.
+        editor.destroy();
+        editor = null;
+        enable(false);
+        log('destroyed');
+      };
+
+      start();
+    </script>
+  </body>
+</html>
