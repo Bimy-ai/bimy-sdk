@@ -1,6 +1,6 @@
 // The host's end of the protocol, driven without a browser.
 //
-//   node --test test/
+//   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from './fake-dom.mjs';

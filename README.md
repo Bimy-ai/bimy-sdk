@@ -242,7 +242,7 @@ Current Chrome, Edge, Firefox and Safari. The file is plain modern JavaScript
 ## Developing
 
 ```sh
-node --test test/     # the page's end of the protocol, without a browser
+npm test              # the page's end of the protocol, without a browser (Node 22 or later)
 node examples/serve.mjs
 ```
 
