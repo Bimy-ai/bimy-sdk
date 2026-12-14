@@ -54,7 +54,7 @@ page) is not answered.
 | frame → page | `fail`   | `code`, `message`       | The editor could not start: `bundle`, `init`, `session` or `app`. |
 | frame → page | `event`  | `name`, `payload`       | Something happened in the editor. |
 | page → frame | `call`   | `id`, `method`, `args`  | Ask the editor to do something. |
-| frame → page | `result` | `id`, `ok`, `value` or `error` | The answer to the call with that `id`. |
+| frame → page | `result` | `id`, `ok`, `value` or `error`, `code` | The answer to the call with that `id`. `code` is there when the reason has a stable name. |
 | page → frame | `ping`   |                         | "Are you there?", every two seconds while the page is visible. |
 | frame → page | `pong`   |                         | Yes. Answered from the message handler, so a browser slowing the frame's timers down is not read as a crash. |
 
@@ -72,6 +72,7 @@ its shape before it is used.
 | `support`   | `host` |
 | `sample`    | lower-case letters, digits and `-`, up to 64 |
 | `session`   | the one-time token of a site that signs its own users in, up to 4000 characters. The frame spends it before the editor starts; a refusal is `fail` with the code `session`. |
+| `canDiscard` | `true`. The frame then keeps the state each project is opened in. |
 | `scratch`   | `false`, and only beside `sample` |
 
 ### `event.name`
@@ -82,6 +83,7 @@ its shape before it is used.
 | `user`     | `{ id, anonymous }` or `null`. Never an email address or a name. |
 | `theme`    | `'light'` or `'dark'` |
 | `scan`     | `{ projectId, status, phase, percent, fileName, error }` or `null` |
+| `change`   | `{ projectId, state, changed }` |
 | `sample`   | `{ id, ok, projectId }` or `{ id, ok: false, error }` |
 | `support`  | `{ topic, say, note }`, only when `init.props.support` is `host` |
 | `interact` | `null`. Sent once, on the first pointer, key or wheel in the frame. |
@@ -91,7 +93,7 @@ its shape before it is used.
 ### `call.method`
 
 `navigate(path)`, `setTheme(theme)`, `setUiScale(number)`, `commands()`,
-`run(commandId)` and `signIn(token)`. Any other name is answered with `ok: false`.
+`run(commandId)`, `signIn(token)`, `save()` and `discard()`. Any other name is answered with `ok: false`.
 
 `openProject`, `reload` and `destroy` in `bimy.js` are not messages:
 `openProject` is `navigate`, and the other two remove the frame.

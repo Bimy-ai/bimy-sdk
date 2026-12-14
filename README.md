@@ -57,7 +57,7 @@ can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
 Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
-`support`, `lazy`, `session-url`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
+`support`, `lazy`, `session-url`, `can-discard`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
 on a running element is passed to the editor; it does not start again. Changing
 `locale` starts it again in the new language, where it was.
 
@@ -94,6 +94,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `uiScale`  | The size of the interface, 0.8 to 1.6. |
 | `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
 | `session`  | Sign your own user in: a function that asks your server for a one-time token. On the element: `session-url`. See [below](#your-own-users-with-no-bimy-login). |
+| `canDiscard` | `true`: keep the state a project is opened in, so that `discard()` can go back to it. On the element: `can-discard`. See [below](#save-and-cancel-buttons-of-your-own). |
 | `lazy`     | `true`: fetch nothing until the element is about to be scrolled to. |
 | `overlay`  | `false`: draw nothing while the editor starts or when it cannot. Use it when your page has its own cover and its own error message. |
 | `support`  | `'host'`: requests for help arrive as the `support` event instead of opening BIMy's own assistant. |
@@ -111,6 +112,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `error`        | `BimyError` | It could not start. `error.code` says why. |
 | `route`        | `{ name, path, params }` | The editor went somewhere. |
 | `scan`         | `{ projectId, status, phase, percent, fileName, error }` or `null` | A plan scan as it runs. `status` is `uploading`, `analyzing`, `ready`, `error` or `canceled`. |
+| `change`       | `{ projectId, state, changed }` | The model changed, or was saved. `state` is `saved`, `saving`, `error`, `conflict` or `too-large`. `changed` is `true` from the first edit until `save()` or `discard()`. |
 | `user`         | `{ id, anonymous }` or `null` | Somebody signed in or out. That somebody is there, not who they are. |
 | `theme`        | `'light'` or `'dark'` | The editor's theme changed. |
 | `interact`     | | The visitor used the editor for the first time. Once. |
@@ -119,8 +121,8 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `responsive`   | | …and it is back. |
 | `support`      | `{ topic, say, note }` | With `support: 'host'`: the visitor asked for help. |
 
-`route`, `scan`, `user` and `theme` describe a state, so a listener added late
-is told the last value. The same four are in `editor.state`.
+`route`, `scan`, `change`, `user` and `theme` describe a state, so a listener
+added late is told the last value. The same five are in `editor.state`.
 
 ### Methods
 
@@ -133,11 +135,46 @@ is told the last value. The same four are in `editor.state`.
 | `setLocale(id)`     | Change the language. The editor starts again in it, where it was. |
 | `commands()`        | What the editor can do right now: its command palette as a list, each entry with `enabled`. |
 | `run(id)`           | Run one of those commands. Resolves with `{ ok, text }`; the text is written for a person. |
+| `save()`            | Wait until every change is on BIMy's server. |
+| `discard()`         | Put the model back as it was opened, or at the last `save()`. Resolves with `{ projectId, discarded }`. |
 | `reload()`          | Throw the frame away and start a fresh one where the old one was. |
 | `destroy()`         | Remove the editor and give its memory back. |
 
 All but `destroy()` return a promise: the question travels to the frame and
 back. They reject with a `BimyError`.
+
+### Save and Cancel buttons of your own
+
+The editor saves by itself: an edit is on its way to BIMy's server as soon as it
+is made, and there is no separate draft. If your page has its own Save and
+Cancel, connect them like this:
+
+```js
+const editor = await mount('#bimy', { project: id, canDiscard: true });
+
+editor.on('change', ({ changed, state }) => {
+  cancelButton.disabled = !changed;
+  saveButton.textContent = state === 'saving' ? 'Saving…' : 'Save';
+});
+
+saveButton.onclick = async () => {
+  await editor.save();   // everything is on the server now
+  await fetchTheIfc(id); // your own code: download the IFC again
+};
+cancelButton.onclick = () => editor.discard();
+```
+
+- **`discard()` goes back to the moment the project was opened** in this editor,
+  or to the last `save()`, whichever is later. `reload()` and `setLocale()` open
+  it again, so they start a new moment.
+- **It takes back one person's edits only.** If anybody else has changed the
+  project since, it changes nothing and rejects with `changed_by_others`.
+- **It takes back the model**: walls, levels, doors, windows, rooms, types and
+  properties. Drawing sheets, notes and an imported IFC file stay as they are.
+- **Nothing is lost.** The state it replaces is kept in the project's Version
+  history in BIMy.
+- **Until then everybody sees the edits.** An IFC you download before `save()` or
+  `discard()` already has them.
 
 ### Errors
 
@@ -150,6 +187,10 @@ back. They reject with a `BimyError`.
 | `no_container` | The element or selector matched nothing. |
 | `not_ready`    | A method was called before `ready`, or after a failure. |
 | `call_failed`  | The editor refused a call. The message says why. |
+| `not_saved`    | `save()` or `discard()`: something has not reached the server. The message says why. |
+| `changed_by_others` | `discard()`: somebody else has changed the project too. Nothing was taken back. |
+| `cannot_discard` | `discard()`: the editor was started without `canDiscard`, or the state to go back to could not be kept or restored. |
+| `no_project`, `busy` | `save()` or `discard()`: no project is open, or the last one is still running. |
 | `destroyed`, `reloaded` | `destroy()` or `reload()` was called while something was pending. |
 | `session`      | Your page gave no session, or BIMy refused it. The message says why. |
 | `bundle`, `init`, `app` | The editor itself could not start in the frame. |
@@ -265,7 +306,7 @@ beside:
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.3.0
+npm install github:Bimy-ai/bimy-sdk#v1.4.0
 ```
 
 ```js

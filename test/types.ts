@@ -2,7 +2,7 @@
 import Bimy, { mount, createEditor, defineElement, BimyError, type BimyEditor, type BimyScan } from '../bimy.js';
 
 async function page(): Promise<void> {
-  const editor: BimyEditor = await mount('#bimy', { project: 'abc', theme: 'dark', uiScale: 1.1, lazy: true, session: async () => ({ token: 'a.b.c' }) });
+  const editor: BimyEditor = await mount('#bimy', { project: 'abc', theme: 'dark', uiScale: 1.1, lazy: true, canDiscard: true, session: async () => ({ token: 'a.b.c' }) });
   const stop: () => void = editor.on('scan', (scan: BimyScan | null) => {
     if (scan && scan.status === 'ready') void editor.openProject(scan.projectId);
   });
@@ -16,6 +16,9 @@ async function page(): Promise<void> {
   await editor.setTheme('system');
   await editor.setUiScale(1);
   await editor.setLocale('de');
+  editor.on('change', (change) => change.changed && change.state === 'saved');
+  await editor.save();
+  if ((await editor.discard()).discarded) editor.state.change?.projectId.trim();
   const same: BimyEditor = await editor.reload();
   same.destroy();
 

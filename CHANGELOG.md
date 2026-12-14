@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0 (2026-12-14)
+
+- `save()` waits until every change is on BIMy's server, for a Save button of
+  your own.
+- `discard()` puts the model back as it was when the project was opened, or at
+  the last `save()`. Start the editor with `canDiscard: true` (the attribute
+  `can-discard`). It takes nothing back when somebody else has changed the
+  project too.
+- New event `change`: whether everything is saved, and whether there is anything
+  to discard.
+- New error codes `not_saved`, `changed_by_others`, `cannot_discard`,
+  `no_project` and `busy`.
+
 ## 1.3.0 (2026-12-14)
 
 - Sign your own users in, with no BIMy login: `session-url` on the element, or

@@ -475,3 +475,34 @@ test('an answer that comes after the editor is gone goes nowhere', async () => {
   await settle();
   assert.equal(window.posted.length, 0);
 });
+
+test('save() and discard() are calls; a refusal keeps the code the editor gave it', async () => {
+  const { editor, say, posted, start } = open({ canDiscard: true });
+  await start();
+  assert.equal(posted()[0].message.props.canDiscard, true);
+  say({ type: 'event', name: 'change', payload: { projectId: 'p', state: 'saved', changed: true } });
+  assert.deepEqual(editor.state.change, { projectId: 'p', state: 'saved', changed: true });
+  const save = editor.save();
+  const discard = editor.discard();
+  const calls = posted().map((p) => p.message).filter((m) => m.type === 'call');
+  assert.deepEqual(calls.map((m) => m.method), ['save', 'discard']);
+  say({ type: 'result', id: calls[0].id, ok: true, value: { projectId: 'p' } });
+  say({ type: 'result', id: calls[1].id, ok: false, error: 'Somebody else…', code: 'changed_by_others' });
+  assert.deepEqual(await save, { projectId: 'p' });
+  await assert.rejects(discard, (e) => e instanceof BimyError && e.code === 'changed_by_others');
+  editor.destroy();
+});
+
+test('discard() starts the editor again when it has to, and does not say so to the page', async () => {
+  const { editor, say, posted, start, channel } = open({ project: 'p', canDiscard: true });
+  await start();
+  const first = channel();
+  const discard = editor.discard();
+  const call = posted().map((p) => p.message).find((m) => m.method === 'discard');
+  say({ type: 'result', id: call.id, ok: true, value: { projectId: 'p', discarded: true, reload: true } });
+  await settle();
+  assert.notEqual(channel(), first);
+  await start();
+  assert.deepEqual(await discard, { projectId: 'p', discarded: true });
+  editor.destroy();
+});

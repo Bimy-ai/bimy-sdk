@@ -1,4 +1,4 @@
-/*! BIMy SDK 1.3.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.4.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
 //   <script type="module" src="https://bimy.app/sdk.js"></script>
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.3.0';
+export const version = '1.4.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -36,6 +36,7 @@ const HELLO_TIMEOUT = 20000; // the frame document said hello
 const HELLO_AFTER_LOAD = 4000; // …or the frame loaded something that never will
 const READY_TIMEOUT = 90000; // the editor itself is up (it is a few megabytes)
 const CALL_TIMEOUT = 30000;
+const SAVE_TIMEOUT = 180000; // save() and discard() wait for the server
 
 // The frame is asked "alive?" every two seconds and answers from a message
 // handler, so no timer of its own is involved (a browser may slow those down in
@@ -45,7 +46,7 @@ const PING_EVERY = 2000;
 const SILENT_AFTER = 15000;
 
 // Events that describe a state. A listener added late is told the last value.
-const REPLAYED = new Set(['route', 'user', 'theme', 'scan']);
+const REPLAYED = new Set(['route', 'user', 'theme', 'scan', 'change']);
 
 /** An error from the SDK. `code` is stable; `message` is written for a person. */
 export class BimyError extends Error {
@@ -155,6 +156,7 @@ function initProps(options) {
   if (options.theme) props.theme = String(options.theme);
   if (options.uiScale != null && options.uiScale !== '') props.uiScale = Number(options.uiScale);
   if (options.support === 'host') props.support = 'host';
+  if (options.canDiscard === true) props.canDiscard = true;
   if (options.sample) {
     props.sample = String(options.sample);
     if (options.scratch === false) props.scratch = false;
@@ -256,13 +258,14 @@ export class BimyEditor {
     return this.#iframe;
   }
 
-  /** The last value of each state event: `{ route, user, theme, scan }`. */
+  /** The last value of each state event: `{ route, user, theme, scan, change }`. */
   get state() {
     return {
       route: this.#last.get('route') ?? null,
       user: this.#last.get('user') ?? null,
       theme: this.#last.get('theme') ?? null,
       scan: this.#last.get('scan') ?? null,
+      change: this.#last.get('change') ?? null,
     };
   }
 
@@ -354,6 +357,30 @@ export class BimyEditor {
    */
   run(id) {
     return this.#call('run', [String(id || '')]);
+  }
+
+  /**
+   * Wait until every change is on BIMy's server. The editor saves by itself as
+   * a person works; this is for your own Save button, and it is the moment a
+   * later `discard()` goes back to. Rejects with the code `not_saved` when
+   * something could not be saved.
+   * @returns {Promise<{projectId: string}>}
+   */
+  save() {
+    return this.#call('save', [], SAVE_TIMEOUT);
+  }
+
+  /**
+   * Put the model back as it was when the project was opened here, or at the
+   * last `save()`. Needs `canDiscard: true`. Rejects with the code
+   * `changed_by_others` when somebody else has changed the project since: then
+   * nothing is taken back.
+   * @returns {Promise<{projectId: string, discarded: boolean}>}
+   */
+  async discard() {
+    const { reload, ...result } = await this.#call('discard', [], SAVE_TIMEOUT);
+    if (reload) await this.reload();
+    return result;
   }
 
   /** Throw the frame away and start a fresh one where the old one was. */
@@ -622,7 +649,7 @@ export class BimyEditor {
     this.#emit('unresponsive', null);
   }
 
-  #call(method, args) {
+  #call(method, args, wait = CALL_TIMEOUT) {
     if (this.#status !== 'ready') {
       return Promise.reject(new BimyError('not_ready', 'The BIMy editor is not running.'));
     }
@@ -631,7 +658,7 @@ export class BimyEditor {
       const timer = setTimeout(() => {
         this.#calls.delete(id);
         reject(new BimyError('timeout', `The BIMy editor did not answer '${method}'.`));
-      }, CALL_TIMEOUT);
+      }, wait);
       this.#calls.set(id, { resolve, reject, timer });
       this.#post({ type: 'call', id, method, args });
     });
@@ -643,7 +670,7 @@ export class BimyEditor {
     this.#calls.delete(data.id);
     clearTimeout(call.timer);
     if (data.ok) call.resolve(data.value);
-    else call.reject(new BimyError('call_failed', String(data.error || 'The BIMy editor refused that.')));
+    else call.reject(new BimyError(typeof data.code === 'string' && data.code ? data.code : 'call_failed', String(data.error || 'The BIMy editor refused that.')));
   }
 
   // ── failing and stopping ──────────────────────────────────────────────────
@@ -756,6 +783,7 @@ export class BimyEditor {
  * @param {string} [options.title]     the frame's accessible name
  * @param {number} [options.timeout]   how long the editor may take to start, in ms
  * @param {'app'|'host'} [options.support]  'host': requests for help come to your `support` listener
+ * @param {boolean} [options.canDiscard]  keep the state the project is opened in, so `discard()` can go back to it
  * @param {string} [options.sample]    open a model that ships with BIMy, by id
  * @param {boolean} [options.scratch]  with `sample`: false to keep the visitor's edits
  * @returns {BimyEditor}
@@ -786,10 +814,10 @@ export function mount(target, options = {}) {
 
 // ── <bimy-editor> ───────────────────────────────────────────────────────────
 
-const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url'];
+const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url', 'can-discard'];
 // The events the element re-dispatches as `bimy-<name>`, with the payload in `detail`.
 const ELEMENT_EVENTS = [
-  'ready', 'error', 'route', 'user', 'theme', 'scan', 'sample', 'support',
+  'ready', 'error', 'route', 'user', 'theme', 'scan', 'change', 'sample', 'support',
   'interact', 'escape', 'unresponsive', 'responsive',
 ];
 
@@ -866,6 +894,7 @@ export function defineElement(name = 'bimy-editor') {
           sample: this.getAttribute('sample') || undefined,
           support: this.getAttribute('support') || undefined,
           lazy: this.hasAttribute('lazy'),
+          canDiscard: this.hasAttribute('can-discard'),
           session: this.hasAttribute('session-url') ? sessionFrom(this.getAttribute('session-url')) : undefined,
           title: this.getAttribute('title') || undefined,
         });

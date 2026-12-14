@@ -16,6 +16,10 @@ export declare const PROTOCOL: number;
  * - `timeout`       the editor took too long to start, or to answer a call
  * - `not_ready`     a method was called before `ready`, or after a failure
  * - `call_failed`   the editor refused a call; the message says why
+ * - `not_saved`     `save()` or `discard()`: something has not reached the server
+ * - `changed_by_others`  `discard()`: somebody else has changed the project too
+ * - `cannot_discard`     `discard()`: no state to go back to
+ * - `no_project`, `busy` `save()` or `discard()`: nothing is open, or one is still running
  * - `destroyed`     `destroy()` was called while something was pending
  * - `reloaded`      `reload()` was called while something was pending
  * - `init`, `bundle`, `app`  the editor itself could not start in the frame
@@ -26,6 +30,11 @@ export type BimyErrorCode =
   | 'timeout'
   | 'not_ready'
   | 'call_failed'
+  | 'not_saved'
+  | 'changed_by_others'
+  | 'cannot_discard'
+  | 'no_project'
+  | 'busy'
   | 'destroyed'
   | 'reloaded'
   | 'init'
@@ -67,6 +76,8 @@ export interface BimyOptions {
    * `POST /api/embed/sessions`, or better a function that asks your server for one.
    */
   session?: string | (() => SessionAnswer | Promise<SessionAnswer>);
+  /** Keep the state a project is opened in, so that `discard()` can go back to it. */
+  canDiscard?: boolean;
   /** `false`: draw nothing while the editor starts or when it cannot. */
   overlay?: boolean;
   /** Another BIMy deployment than `https://bimy.app`. */
@@ -108,6 +119,14 @@ export interface BimyScan {
   error: string;
 }
 
+/** Whether the open project is saved, and whether there is anything to discard. */
+export interface BimyChange {
+  projectId: string;
+  state: 'saved' | 'saving' | 'error' | 'conflict' | 'too-large' | (string & {});
+  /** `true` from the first edit until `save()` or `discard()`. */
+  changed: boolean;
+}
+
 export interface BimySample {
   id: string;
   ok: boolean;
@@ -147,6 +166,8 @@ export interface BimyEventMap {
   theme: 'light' | 'dark';
   /** A plan scan as it runs; `null` when there is none. Replayed to a listener added late. */
   scan: BimyScan | null;
+  /** The model changed or was saved. Replayed to a listener added late. */
+  change: BimyChange;
   sample: BimySample;
   /** Only with `support: 'host'`. */
   support: BimySupportRequest;
@@ -179,6 +200,7 @@ export declare class BimyEditor {
     user: BimyUser | null;
     theme: 'light' | 'dark' | null;
     scan: BimyScan | null;
+    change: BimyChange | null;
   };
 
   /** Listen. Returns the function that stops listening. */
@@ -200,6 +222,10 @@ export declare class BimyEditor {
   commands(): Promise<BimyCommand[]>;
   /** Run one command by id. The text is written to be shown to a person. */
   run(id: string): Promise<{ ok: boolean; text: string }>;
+  /** Wait until every change is on BIMy's server. Rejects with `not_saved` if it cannot be. */
+  save(): Promise<{ projectId: string }>;
+  /** Put the model back as it was opened, or at the last `save()`. Needs `canDiscard`. */
+  discard(): Promise<{ projectId: string; discarded: boolean }>;
   /** Throw the frame away and start a fresh one where the old one was. */
   reload(): Promise<BimyEditor>;
   /** Remove the editor. The browser frees everything the frame held. */
@@ -218,7 +244,7 @@ export declare function mount(target: Element | string, options?: BimyOptions): 
 
 /**
  * The `<bimy-editor>` element. Attributes: `project`, `route`, `theme`,
- * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `title`. Every editor
+ * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `title`. Every editor
  * event is dispatched on it as `bimy-<name>` with the payload in `detail`.
  */
 export interface BimyEditorElement extends HTMLElement {
@@ -256,6 +282,7 @@ declare global {
     'bimy-user': CustomEvent<BimyUser | null>;
     'bimy-theme': CustomEvent<'light' | 'dark'>;
     'bimy-scan': CustomEvent<BimyScan | null>;
+    'bimy-change': CustomEvent<BimyChange>;
     'bimy-sample': CustomEvent<BimySample>;
     'bimy-support': CustomEvent<BimySupportRequest>;
     'bimy-interact': CustomEvent<null>;
