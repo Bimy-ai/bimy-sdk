@@ -1,4 +1,4 @@
-/*! BIMy SDK 1.0.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.2.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
 //   <script type="module" src="https://bimy.app/sdk.js"></script>
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.1.0';
+export const version = '1.2.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -102,6 +102,21 @@ function channelId() {
 function localeTag(value) {
   const tag = String(value ?? '').trim();
   return /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/.test(tag) ? tag : '';
+}
+
+/**
+ * The sites the frame will be on: this page, and any page this one is itself
+ * framed in. BIMy answers the frame with "these may show it" if a workspace has
+ * listed them, and the browser checks that answer against the real pages, so
+ * there is nothing to gain by naming another one.
+ */
+function hostSites() {
+  try {
+    const above = Array.from(window.location.ancestorOrigins ?? []);
+    return [...new Set([window.location.origin, ...above])].filter((site) => site && site !== 'null').slice(0, 5);
+  } catch {
+    return [];
+  }
 }
 
 /** What the frame is told to open. Only these keys ever cross the boundary. */
@@ -409,13 +424,17 @@ export class BimyEditor {
     const iframe = document.createElement('iframe');
     iframe.title = String(this.#options.title || 'BIMy editor');
     // What the editor needs from the page it is on: copy and paste, its own
-    // full-screen view, and a headset for walking a model.
-    iframe.allow = 'clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking';
+    // full-screen view, where the building stands (the browser still asks the
+    // visitor), and a headset for walking a model.
+    iframe.allow = 'clipboard-read; clipboard-write; fullscreen; geolocation; xr-spatial-tracking';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     // The language rides on the URL, not in `init`: the editor reads it before
     // its first module runs, so not one word is drawn in another language first.
     const locale = localeTag(this.#options.locale);
-    iframe.src = `${this.#origin}${FRAME_PATH}?sdk=${encodeURIComponent(version)}${locale ? `&locale=${encodeURIComponent(locale)}` : ''}#c=${encodeURIComponent(this.#channel)}`;
+    const query = new URLSearchParams({ sdk: version });
+    if (locale) query.set('locale', locale);
+    for (const site of hostSites()) query.append('host', site);
+    iframe.src = `${this.#origin}${FRAME_PATH}?${query}#c=${encodeURIComponent(this.#channel)}`;
     this.#iframe = iframe;
 
     window.addEventListener('message', this.#onMessage);
@@ -457,8 +476,8 @@ export class BimyEditor {
     }
     return new BimyError(
       'blocked',
-      `BIMy did not start in this frame. Most often that means ${here || 'this site'} is not on the list ` +
-        `of sites allowed to embed ${this.#origin}. See ${DOCS_URL}`,
+      `BIMy did not start in this frame. Most often that means no BIMy workspace has allowed ${here || 'this site'} yet. ` +
+        `An admin adds it at ${this.#origin}/settings/tokens. See ${DOCS_URL}`,
     );
   }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 (2026-12-14)
+
+- You allow your own sites now: an admin of a BIMy workspace adds them under
+  Settings, API tokens. They work from the next load of the page; nobody has to
+  be written to. The frame's address carries `host`, the page it is on, so that
+  BIMy can look it up.
+- A visitor who signs in from your page is asked by BIMy, by your site's name,
+  before the editor there is signed in.
+- "Use my location" works in the frame (`allow="geolocation"`). The browser
+  still asks the visitor.
+- The `blocked` error says where a site is added.
+
 ## 1.1.0 (2026-12-11)
 
 - `locale` option and attribute: the editor in German, French, Spanish or

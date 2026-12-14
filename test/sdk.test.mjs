@@ -54,6 +54,22 @@ test('the frame it makes: BIMy\'s frame document, this version, a channel of its
   editor.destroy();
 });
 
+test('the frame is asked for with the page it is on, and the pages above it', () => {
+  const plain = open();
+  assert.deepEqual(new URL(plain.frame().src).searchParams.getAll('host'), [HOST]);
+  plain.editor.destroy();
+
+  // A page framed in another one, twice over, and one the browser will not name.
+  dom.window.location.ancestorOrigins = ['https://portal.example', HOST, 'null'];
+  try {
+    const nested = open();
+    assert.deepEqual(new URL(nested.frame().src).searchParams.getAll('host'), [HOST, 'https://portal.example']);
+    nested.editor.destroy();
+  } finally {
+    delete dom.window.location.ancestorOrigins;
+  }
+});
+
 test('hello is answered with init, to BIMy\'s origin, carrying only what the frame acts on', () => {
   const { editor, say, posted } = open({
     project: 'abc', theme: 'dark', uiScale: '1.2', support: 'host', sample: 'house', scratch: false,

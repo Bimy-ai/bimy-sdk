@@ -7,13 +7,18 @@ and audited.
 ## The frame
 
 ```
-https://bimy.app/embed/frame.html?sdk=<version of bimy.js>[&locale=<tag>]#c=<channel>
+https://bimy.app/embed/frame.html?sdk=<version of bimy.js>[&locale=<tag>]&host=<site>#c=<channel>
 ```
 
 - `channel` is a random id made for this one frame. Every message carries it.
 - `locale`, when the host chose a language, is on the address rather than in
   `init`: the editor reads it before its first module runs, so nothing is drawn
   in another language first. A change of language is a new frame.
+- `host` is the origin of the page the frame is on, repeated for each page that
+  page is itself framed in (where the browser tells: `location.ancestorOrigins`).
+  BIMy looks these sites up and names the allowed ones in the header below.
+  It is a question, not a claim that is trusted: the browser compares the header
+  with the real pages.
 - Nothing about the project or the visitor is in the address. It goes in the
   first message.
 - The frame is served with a `Content-Security-Policy: frame-ancestors …` header

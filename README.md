@@ -144,7 +144,7 @@ back. They reject with a `BimyError`.
 
 | Code           | Meaning |
 | -------------- | ------- |
-| `blocked`      | The frame never started. Most often: this site is not on the list of sites allowed to show the editor (see below). |
+| `blocked`      | The frame never started. Most often: no workspace has allowed this site yet (see below). |
 | `timeout`      | The editor took too long to start, or to answer a call. |
 | `no_container` | The element or selector matched nothing. |
 | `not_ready`    | A method was called before `ready`, or after a failure. |
@@ -158,13 +158,15 @@ answering.
 
 ## Which sites can show the editor
 
-A visitor can sign in inside the editor, so BIMy decides which sites may show
-it. The browser enforces the list.
+You list them yourself, and the browser enforces the list.
 
 - **While you build:** a page on `http://localhost` or `http://127.0.0.1`, on
   any port, is allowed. Nothing to ask for.
-- **Your real address:** write to <hello@bimy.ai> with the origin, for example
-  `https://app.example.com`, and we add it. Send the staging address too.
+- **Your real address:** in BIMy, an admin of your workspace opens
+  [Settings → API tokens](https://bimy.app/settings/tokens), **The editor on
+  your own site**, and adds it, for example `app.example.com`. It works from the
+  next load of the page. Add the staging address too. `*.example.com` covers
+  every subdomain, but not `example.com` itself. https only.
 - **On a site that is not on the list** the browser refuses the frame. The SDK
   notices within a few seconds and fails with the code `blocked`.
 
@@ -178,7 +180,8 @@ A project of your workspace opens for somebody who is signed in to BIMy and
 belongs to that workspace.
 
 **Sign in** in the editor opens BIMy in a new tab. The visitor signs in there,
-on BIMy's own address, and the editor on your page is signed in a moment later.
+on BIMy's own address. BIMy then names your site and asks whether the editor
+there may be signed in, and on **Sign in there** it is, a moment later.
 The session is kept apart for each site that shows the editor, so signing in on
 your page signs nobody in elsewhere, and your page never holds it.
 
@@ -219,7 +222,7 @@ beside:
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.0.0
+npm install github:Bimy-ai/bimy-sdk#v1.2.0
 ```
 
 ```js
