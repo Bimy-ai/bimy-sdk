@@ -48,7 +48,15 @@ export declare class BimyError extends Error {
   code: BimyErrorCode;
 }
 
-export type BimyTheme = 'light' | 'dark' | 'system';
+/** Light, dark, what the device says, or one of BIMy's other colour schemes. */
+export type BimyTheme =
+  | 'light' | 'dark' | 'system'
+  | 'papercolor-light' | 'solarized-light' | 'gruvbox-light' | 'catppuccin-latte'
+  | 'papercolor-dark' | 'solarized-dark' | 'gruvbox-dark' | 'catppuccin-mocha'
+  | 'nord' | 'dracula' | 'tokyo-night';
+
+/** The whole building; the same from above; or one level cut and drawn as a floor plan. */
+export type BimyView = '3d' | '2d' | 'plan';
 
 /** A one-time session token, alone or as BIMy answers it. */
 export type SessionAnswer = string | { token: string };
@@ -67,6 +75,10 @@ export interface BimyOptions {
   theme?: BimyTheme;
   /** The size of the interface, 0.8 to 1.6. */
   uiScale?: number;
+  /** Your accent colour, `'#rrggbb'`. The tones the editor needs are worked out from it. */
+  accent?: string;
+  /** The view a project opens in. Default: `'3d'`. */
+  view?: BimyView;
   /** The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'` (a tag like `'de-AT'` works too). Default: the visitor's browser. */
   locale?: string;
   /** Start only when the element is about to be scrolled to. */
@@ -216,6 +228,10 @@ export declare class BimyEditor {
   setTheme(theme: BimyTheme): Promise<void>;
   /** 0.8 to 1.6. */
   setUiScale(scale: number): Promise<void>;
+  /** Your accent colour, `'#rrggbb'`; `''` goes back to BIMy's own. */
+  setAccent(accent: string): Promise<void>;
+  /** Show the building in another view. Waits while a project is loading. */
+  setView(view: BimyView): Promise<void>;
   /** Start the editor again in another language, where it was. */
   setLocale(locale: string): Promise<BimyEditor>;
   /** What the editor can do right now: its command palette as a list. */
@@ -244,7 +260,7 @@ export declare function mount(target: Element | string, options?: BimyOptions): 
 
 /**
  * The `<bimy-editor>` element. Attributes: `project`, `route`, `theme`,
- * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `title`. Every editor
+ * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `title`. Every editor
  * event is dispatched on it as `bimy-<name>` with the payload in `detail`.
  */
 export interface BimyEditorElement extends HTMLElement {

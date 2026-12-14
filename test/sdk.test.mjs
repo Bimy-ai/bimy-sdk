@@ -72,7 +72,7 @@ test('the frame is asked for with the page it is on, and the pages above it', ()
 
 test('hello is answered with init, to BIMy\'s origin, carrying only what the frame acts on', () => {
   const { editor, say, posted } = open({
-    project: 'abc', theme: 'dark', uiScale: '1.2', support: 'host', sample: 'house', scratch: false,
+    project: 'abc', theme: 'dark', uiScale: '1.2', accent: '#0f766e', view: 'plan', support: 'host', sample: 'house', scratch: false,
     overlay: false, title: 'Our editor', timeout: 5000, lazy: false, anything: 'else',
   });
   say({ type: 'hello' });
@@ -81,7 +81,7 @@ test('hello is answered with init, to BIMy\'s origin, carrying only what the fra
   assert.equal(to, BIMY);
   assert.deepEqual(message, {
     tag: TAG, v: PROTOCOL, c: message.c, type: 'init', sdk: version,
-    props: { projectId: 'abc', theme: 'dark', uiScale: 1.2, support: 'host', sample: 'house', scratch: false },
+    props: { projectId: 'abc', theme: 'dark', uiScale: 1.2, accent: '#0f766e', view: 'plan', support: 'host', sample: 'house', scratch: false },
   });
   editor.destroy();
 });

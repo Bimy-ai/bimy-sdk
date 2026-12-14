@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0 (2026-12-14)
+
+- Your accent colour: `accent` on the element or in the options, and
+  `setAccent()`. One colour; the editor works out the rest for the light and the
+  dark theme.
+- The view: `view` says how a project opens (`3d`, `2d` or `plan`), and
+  `setView()` switches. It waits while the project is loading.
+- `theme` and `setTheme()` take any of BIMy's thirteen colour schemes, such as
+  `solarized-light` or `nord`, not only light and dark. `theme: 'system'` now
+  follows the device even when the visitor had chosen something else before.
+- Running a `view.…` command no longer counts as an edit, so `changed` stays as
+  it was.
+
 ## 1.4.0 (2026-12-14)
 
 - `save()` waits until every change is on BIMy's server, for a Save button of

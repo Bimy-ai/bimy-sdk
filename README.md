@@ -57,7 +57,7 @@ can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
 Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
-`support`, `lazy`, `session-url`, `can-discard`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
+`support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `origin`, `title`. Changing `project`, `route`, `theme`, `ui-scale`, `accent` or `view`
 on a running element is passed to the editor; it does not start again. Changing
 `locale` starts it again in the new language, where it was.
 
@@ -90,7 +90,9 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | ---------- | ------------ |
 | `project`  | The id of the project to open. |
 | `route`    | Or a screen: `'/new'` (the start screen, the default), `'/'` (the projects list of a signed-in visitor; a guest lands on the start screen), `'/projects/<id>'`, or `'auto'` for the project this visitor last had open here. |
-| `theme`    | `'light'`, `'dark'` or `'system'`. |
+| `theme`    | `'light'`, `'dark'`, `'system'` or a colour scheme such as `'nord'`. See [below](#language-and-colour-scheme). |
+| `accent`   | Your accent colour, such as `'#0f766e'`. See [below](#your-own-colour). |
+| `view`     | How a project opens: `'3d'`, `'2d'` or `'plan'`. See [below](#2d-3d-and-the-floor-plan). |
 | `uiScale`  | The size of the interface, 0.8 to 1.6. |
 | `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
 | `session`  | Sign your own user in: a function that asks your server for a one-time token. On the element: `session-url`. See [below](#your-own-users-with-no-bimy-login). |
@@ -130,7 +132,9 @@ added late is told the last value. The same five are in `editor.state`.
 | ------------------- | - |
 | `navigate(path)`    | Go to a screen of the app. |
 | `openProject(id)`   | Open one project. |
-| `setTheme(theme)`   | Follow your own light and dark switch. |
+| `setTheme(theme)`   | Follow your own light and dark switch, or change the colour scheme. |
+| `setView(view)`     | Show the building in `'3d'`, in `'2d'` or as a `'plan'`. |
+| `setAccent(colour)` | Change the accent colour. `''` goes back to BIMy's own. |
 | `setUiScale(n)`     | Change the size of the interface. |
 | `setLocale(id)`     | Change the language. The editor starts again in it, where it was. |
 | `commands()`        | What the editor can do right now: its command palette as a list, each entry with `enabled`. |
@@ -142,6 +146,72 @@ added late is told the last value. The same five are in `editor.state`.
 
 All but `destroy()` return a promise: the question travels to the frame and
 back. They reject with a `BimyError`.
+
+### Language and colour scheme
+
+Say both when you start the editor, and it opens that way from the first moment:
+
+```js
+const editor = await mount('#bimy', { project: id, locale: 'de', theme: 'solarized-light' });
+
+await editor.setTheme('nord');   // changes at once
+await editor.setLocale('fr');    // starts the editor again, where it was
+```
+
+```html
+<bimy-editor project="6751c0ffee0123456789abcd" locale="de" theme="solarized-light" style="height: 640px"></bimy-editor>
+```
+
+| | |
+| - | - |
+| Languages     | `en`, `de`, `fr`, `es`, `sv`. Left out, the editor follows the visitor's browser. |
+| Light schemes | `light`, `papercolor-light`, `solarized-light`, `gruvbox-light`, `catppuccin-latte`. |
+| Dark schemes  | `dark`, `papercolor-dark`, `solarized-dark`, `gruvbox-dark`, `catppuccin-mocha`, `nord`, `dracula`, `tokyo-night`. |
+| `system`      | Light or dark, as the visitor's device is set, and it follows when that changes. |
+
+- Left out, `theme` is the visitor's own: what they chose in the editor on your
+  page last time, or else what their device says.
+- With `accent`, your colour lies over the scheme.
+- The `theme` event says `'light'` or `'dark'`, whichever the scheme is, so your
+  page can follow.
+- A name that does not exist is ignored as an option and refused by `setTheme()`.
+
+### 2D, 3D and the floor plan
+
+```js
+const editor = await mount('#bimy', { project: id, view: 'plan' });
+
+button2d.onclick = () => editor.setView('2d');
+button3d.onclick = () => editor.setView('3d');
+buttonPlan.onclick = () => editor.setView('plan');
+```
+
+| View     | What it shows |
+| -------- | ------------- |
+| `'3d'`   | The whole building, to turn and to walk around. |
+| `'2d'`   | The same model, seen straight from above. Nothing is cut. |
+| `'plan'` | One level, cut and drawn as a floor plan, with the tools for drawing walls. |
+
+- **`setView()` waits** while the project is loading, and resolves when the view
+  has changed. With no project open it rejects with `no_project`.
+- **Looking is not editing.** Changing the view does not set `changed`, so there
+  is nothing to discard after it.
+- **More commands:** `run()` takes the rest by id, for example `view.fitAll` (the
+  whole building in view), `view.cleanView`, `view.grid` and `view.showAll`.
+  `commands()` lists every one, with `enabled`. Run these after the project has
+  loaded.
+
+### Your own colour
+
+```html
+<bimy-editor project="6751c0ffee0123456789abcd" accent="#0f766e" style="height: 640px"></bimy-editor>
+```
+
+One colour, as `#rrggbb`. Buttons, switches, the focus ring and the selection in
+the model take it. The editor works out the lighter and darker tones for the
+light and the dark theme, and puts dark text on a button when white could not be
+read on your colour. Anything that is not a hex colour is ignored as an option,
+and refused by `setAccent()`.
 
 ### Save and Cancel buttons of your own
 
@@ -190,7 +260,7 @@ cancelButton.onclick = () => editor.discard();
 | `not_saved`    | `save()` or `discard()`: something has not reached the server. The message says why. |
 | `changed_by_others` | `discard()`: somebody else has changed the project too. Nothing was taken back. |
 | `cannot_discard` | `discard()`: the editor was started without `canDiscard`, or the state to go back to could not be kept or restored. |
-| `no_project`, `busy` | `save()` or `discard()`: no project is open, or the last one is still running. |
+| `no_project`, `busy` | `setView()`, `save()` or `discard()`: no project is open, or the last one is still running. |
 | `destroyed`, `reloaded` | `destroy()` or `reload()` was called while something was pending. |
 | `session`      | Your page gave no session, or BIMy refused it. The message says why. |
 | `bundle`, `init`, `app` | The editor itself could not start in the frame. |

@@ -67,8 +67,10 @@ its shape before it is used.
 | ----------- | ----- |
 | `projectId` | letters, digits, `_` and `-`, up to 64 |
 | `route`     | `auto`, or a path that starts with one `/`, up to 300 characters |
-| `theme`     | `light`, `dark` or `system` |
+| `theme`     | `light`, `dark`, `system` or the id of a colour scheme BIMy comes with |
 | `uiScale`   | a number from 0.8 to 1.6 |
+| `accent`    | a colour, `#rgb` or `#rrggbb` |
+| `view`      | `3d`, `2d` or `plan` |
 | `support`   | `host` |
 | `sample`    | lower-case letters, digits and `-`, up to 64 |
 | `session`   | the one-time token of a site that signs its own users in, up to 4000 characters. The frame spends it before the editor starts; a refusal is `fail` with the code `session`. |
@@ -92,7 +94,8 @@ its shape before it is used.
 
 ### `call.method`
 
-`navigate(path)`, `setTheme(theme)`, `setUiScale(number)`, `commands()`,
+`navigate(path)`, `setTheme(theme)`, `setUiScale(number)`,
+`setAccent(colour)`, `setView(view)`, `commands()`,
 `run(commandId)`, `signIn(token)`, `save()` and `discard()`. Any other name is answered with `ok: false`.
 
 `openProject`, `reload` and `destroy` in `bimy.js` are not messages:

@@ -1,4 +1,4 @@
-/*! BIMy SDK 1.4.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.5.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
 //   <script type="module" src="https://bimy.app/sdk.js"></script>
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.4.0';
+export const version = '1.5.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -37,6 +37,13 @@ const HELLO_AFTER_LOAD = 4000; // …or the frame loaded something that never wi
 const READY_TIMEOUT = 90000; // the editor itself is up (it is a few megabytes)
 const CALL_TIMEOUT = 30000;
 const SAVE_TIMEOUT = 180000; // save() and discard() wait for the server
+// The colour schemes `theme` can name, by what they are: the cover drawn while
+// the editor starts has to be light or dark before the editor can say so.
+const LIGHT_THEMES = ['light', 'papercolor-light', 'solarized-light', 'gruvbox-light', 'catppuccin-latte'];
+const DARK_THEMES = ['dark', 'papercolor-dark', 'solarized-dark', 'gruvbox-dark', 'catppuccin-mocha', 'nord', 'dracula', 'tokyo-night'];
+const kindOf = (theme) => (DARK_THEMES.includes(theme) ? 'dark' : LIGHT_THEMES.includes(theme) ? 'light' : '');
+
+const VIEW_TIMEOUT = 70000; // setView() waits for the project to load
 
 // The frame is asked "alive?" every two seconds and answers from a message
 // handler, so no timer of its own is involved (a browser may slow those down in
@@ -155,6 +162,8 @@ function initProps(options) {
   if (options.route) props.route = String(options.route);
   if (options.theme) props.theme = String(options.theme);
   if (options.uiScale != null && options.uiScale !== '') props.uiScale = Number(options.uiScale);
+  if (options.view) props.view = String(options.view);
+  if (options.accent) props.accent = String(options.accent);
   if (options.support === 'host') props.support = 'host';
   if (options.canDiscard === true) props.canDiscard = true;
   if (options.sample) {
@@ -320,10 +329,10 @@ export class BimyEditor {
     return this.navigate(`/projects/${encodeURIComponent(String(id))}`);
   }
 
-  /** 'light' | 'dark' */
+  /** 'light', 'dark', 'system', or a colour scheme such as 'nord' (see the README). */
   setTheme(theme) {
     this.#options.theme = theme;
-    if (this.#veil) this.#veil.dataset.theme = theme === 'dark' || theme === 'light' ? theme : '';
+    if (this.#veil) this.#veil.dataset.theme = kindOf(theme);
     return this.#call('setTheme', [String(theme)]);
   }
 
@@ -339,6 +348,26 @@ export class BimyEditor {
   /** Interface scale, 0.8 to 1.6. */
   setUiScale(scale) {
     return this.#call('setUiScale', [Number(scale)]);
+  }
+
+  /**
+   * Your accent colour, '#rrggbb': buttons, the focus ring, the selection. The
+   * editor works out the lighter and darker tones it needs, and whether the text
+   * on a button is white or dark. '' goes back to BIMy's own.
+   */
+  setAccent(accent) {
+    this.#options = { ...this.#options, accent };
+    return this.#call('setAccent', [String(accent || '')]);
+  }
+
+  /**
+   * Show the building in '3d', in '2d' (the model from above) or as a 'plan'
+   * (one level, cut, drawn as a floor plan). While a project is still loading
+   * this waits for it. Rejects with `no_project` when none is open.
+   * @returns {Promise<void>}
+   */
+  setView(view) {
+    return this.#call('setView', [String(view || '')], VIEW_TIMEOUT);
   }
 
   /**
@@ -460,8 +489,7 @@ export class BimyEditor {
     const veil = document.createElement('div');
     veil.className = 'veil';
     veil.hidden = true;
-    const theme = this.#options.theme;
-    if (theme === 'dark' || theme === 'light') veil.dataset.theme = theme;
+    veil.dataset.theme = kindOf(this.#options.theme);
     wrap.appendChild(veil);
     root.append(style, wrap);
     this.#wrap = wrap;
@@ -771,8 +799,10 @@ export class BimyEditor {
  * @param {object} [options]
  * @param {string} [options.project]   open this project
  * @param {string} [options.route]     or a route: '/new' (default), '/', '/projects/<id>', 'auto'
- * @param {'light'|'dark'|'system'} [options.theme]
+ * @param {string} [options.theme]     'light', 'dark', 'system' or a colour scheme such as 'nord'
  * @param {number} [options.uiScale]   0.8 to 1.6
+ * @param {'3d'|'2d'|'plan'} [options.view]  the view a project opens in
+ * @param {string} [options.accent]    your accent colour, '#rrggbb'
  * @param {string} [options.locale]    'en', 'de', 'fr', 'es' or 'sv'; default: the visitor's browser
  * @param {string|(() => string|{token: string}|Promise<string|{token: string}>)} [options.session]
  *   sign your own user in, with no BIMy login: the token your server got from BIMy, or better a
@@ -814,7 +844,7 @@ export function mount(target, options = {}) {
 
 // ── <bimy-editor> ───────────────────────────────────────────────────────────
 
-const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url', 'can-discard'];
+const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url', 'can-discard', 'accent', 'view'];
 // The events the element re-dispatches as `bimy-<name>`, with the payload in `detail`.
 const ELEMENT_EVENTS = [
   'ready', 'error', 'route', 'user', 'theme', 'scan', 'change', 'sample', 'support',
@@ -870,6 +900,8 @@ export function defineElement(name = 'bimy-editor') {
       const quiet = () => {};
       if (editor.status === 'ready' && attr === 'theme') editor.setTheme(value || 'system').catch(quiet);
       else if (editor.status === 'ready' && attr === 'ui-scale') editor.setUiScale(Number(value) || 1).catch(quiet);
+      else if (editor.status === 'ready' && attr === 'accent') editor.setAccent(value || '').catch(quiet);
+      else if (editor.status === 'ready' && attr === 'view' && value) editor.setView(value).catch(quiet);
       else if (editor.status === 'ready' && attr === 'project' && value) editor.openProject(value).catch(quiet);
       else if (editor.status === 'ready' && attr === 'route' && value) editor.navigate(value).catch(quiet);
       else this.#restart();
@@ -889,6 +921,8 @@ export function defineElement(name = 'bimy-editor') {
           route: this.getAttribute('route') || undefined,
           theme: this.getAttribute('theme') || undefined,
           uiScale: this.getAttribute('ui-scale') || undefined,
+          view: this.getAttribute('view') || undefined,
+          accent: this.getAttribute('accent') || undefined,
           locale: this.getAttribute('locale') || undefined,
           origin: this.getAttribute('origin') || undefined,
           sample: this.getAttribute('sample') || undefined,
