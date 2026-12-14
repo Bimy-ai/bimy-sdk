@@ -1,4 +1,4 @@
-/*! BIMy SDK 1.2.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.3.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
 //   <script type="module" src="https://bimy.app/sdk.js"></script>
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.2.0';
+export const version = '1.3.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -117,6 +117,33 @@ function hostSites() {
   } catch {
     return [];
   }
+}
+
+/**
+ * The one-time token your server got from BIMy for the person on this page
+ * (`session`). Asked for again each time one is needed, because a token works once.
+ */
+async function sessionToken(source) {
+  let answer;
+  try {
+    answer = await (typeof source === 'function' ? source() : source);
+  } catch (e) {
+    throw new BimyError('session', `Your page could not get a BIMy session for this person: ${e?.message || e}`);
+  }
+  const token = typeof answer === 'string' ? answer : answer?.token;
+  if (typeof token !== 'string' || !token) {
+    throw new BimyError('session', 'Your page did not give the BIMy editor a session token.');
+  }
+  return token;
+}
+
+/** `session-url`: an address on YOUR site that answers `{ token }`. */
+function sessionFrom(url) {
+  return async () => {
+    const answer = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json' } });
+    if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
+    return answer.json();
+  };
 }
 
 /** What the frame is told to open. Only these keys ever cross the boundary. */
@@ -517,13 +544,16 @@ export class BimyEditor {
     switch (data.type) {
       case 'hello':
         this.#helloSeen();
-        this.#post({ type: 'init', sdk: version, props: initProps(this.#options) });
+        this.#init();
         break;
       case 'ready':
         this.#becomeReady(data);
         break;
       case 'event':
-        if (typeof data.name === 'string') this.#emit(data.name, data.payload ?? null);
+        // Its session ran out. The work is still open in there, so it is not
+        // started again: it is given a new session.
+        if (data.name === 'signin') this.#renewSession();
+        else if (typeof data.name === 'string') this.#emit(data.name, data.payload ?? null);
         break;
       case 'result':
         this.#settleCall(data);
@@ -536,6 +566,36 @@ export class BimyEditor {
       }
       default:
         break; // 'pong', and anything a newer frame says that this file does not know
+    }
+  }
+
+  async #init() {
+    const channel = this.#channel;
+    if (!this.#options.session) {
+      this.#post({ type: 'init', sdk: version, props: initProps(this.#options) });
+      return;
+    }
+    try {
+      const session = await sessionToken(this.#options.session);
+      // A slow answer can come after a reload() or a destroy().
+      if (this.#channel !== channel || this.#status !== 'loading') return;
+      this.#post({ type: 'init', sdk: version, props: { ...initProps(this.#options), session } });
+    } catch (error) {
+      if (this.#channel === channel) this.#fail(error);
+    }
+  }
+
+  async #renewSession() {
+    const channel = this.#channel;
+    try {
+      const session = await sessionToken(this.#options.session);
+      if (this.#channel !== channel || this.#status !== 'ready') return;
+      await this.#call('signIn', [session]);
+    } catch (e) {
+      if (this.#channel !== channel || this.#status !== 'ready') return;
+      const error = e instanceof BimyError && e.code === 'session' ? e : new BimyError('session', String(e?.message || e));
+      this.#showVeil('signedOut');
+      this.#emit('error', error);
     }
   }
 
@@ -645,7 +705,10 @@ export class BimyEditor {
       return;
     }
     veil.setAttribute('role', 'alert');
-    if (kind === 'silent') {
+    if (kind === 'signedOut') {
+      line('p', 'You were signed out.');
+      line('small', 'Sign in on this site again, then reload the editor.');
+    } else if (kind === 'silent') {
       line('p', 'The editor stopped responding.');
       line('small', 'A very large model can take a while. If nothing changes, reload it.');
     } else {
@@ -667,7 +730,7 @@ export class BimyEditor {
     }
     const again = document.createElement('button');
     again.type = 'button';
-    again.textContent = kind === 'silent' ? 'Reload the editor' : 'Try again';
+    again.textContent = kind === 'silent' || kind === 'signedOut' ? 'Reload the editor' : 'Try again';
     again.addEventListener('click', () => this.reload());
     veil.appendChild(again);
   }
@@ -684,6 +747,9 @@ export class BimyEditor {
  * @param {'light'|'dark'|'system'} [options.theme]
  * @param {number} [options.uiScale]   0.8 to 1.6
  * @param {string} [options.locale]    'en', 'de', 'fr', 'es' or 'sv'; default: the visitor's browser
+ * @param {string|(() => string|{token: string}|Promise<string|{token: string}>)} [options.session]
+ *   sign your own user in, with no BIMy login: the token your server got from BIMy, or better a
+ *   function that asks your server for one, since a token works once
  * @param {boolean} [options.lazy]     start when the element is about to be scrolled to
  * @param {boolean} [options.overlay]  false: draw nothing while starting or when it fails
  * @param {string} [options.origin]    another BIMy deployment than https://bimy.app
@@ -720,7 +786,7 @@ export function mount(target, options = {}) {
 
 // ── <bimy-editor> ───────────────────────────────────────────────────────────
 
-const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy'];
+const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url'];
 // The events the element re-dispatches as `bimy-<name>`, with the payload in `detail`.
 const ELEMENT_EVENTS = [
   'ready', 'error', 'route', 'user', 'theme', 'scan', 'sample', 'support',
@@ -800,6 +866,7 @@ export function defineElement(name = 'bimy-editor') {
           sample: this.getAttribute('sample') || undefined,
           support: this.getAttribute('support') || undefined,
           lazy: this.hasAttribute('lazy'),
+          session: this.hasAttribute('session-url') ? sessionFrom(this.getAttribute('session-url')) : undefined,
           title: this.getAttribute('title') || undefined,
         });
         this.#editor = editor;

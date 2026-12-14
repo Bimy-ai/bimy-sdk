@@ -41,6 +41,9 @@ export declare class BimyError extends Error {
 
 export type BimyTheme = 'light' | 'dark' | 'system';
 
+/** A one-time session token, alone or as BIMy answers it. */
+export type SessionAnswer = string | { token: string };
+
 export interface BimyOptions {
   /** Open this project. */
   project?: string;
@@ -59,6 +62,11 @@ export interface BimyOptions {
   locale?: string;
   /** Start only when the element is about to be scrolled to. */
   lazy?: boolean;
+  /**
+   * Sign your own user in, with no BIMy login: the one-time token your server got from
+   * `POST /api/embed/sessions`, or better a function that asks your server for one.
+   */
+  session?: string | (() => SessionAnswer | Promise<SessionAnswer>);
   /** `false`: draw nothing while the editor starts or when it cannot. */
   overlay?: boolean;
   /** Another BIMy deployment than `https://bimy.app`. */
@@ -210,7 +218,7 @@ export declare function mount(target: Element | string, options?: BimyOptions): 
 
 /**
  * The `<bimy-editor>` element. Attributes: `project`, `route`, `theme`,
- * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `title`. Every editor
+ * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `title`. Every editor
  * event is dispatched on it as `bimy-<name>` with the payload in `detail`.
  */
 export interface BimyEditorElement extends HTMLElement {

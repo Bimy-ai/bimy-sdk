@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (2026-12-14)
+
+- Sign your own users in, with no BIMy login: `session-url` on the element, or
+  `session` from code. Your server asks BIMy for a one-time token with its API
+  token and your id for the person (`POST /api/embed/sessions`). An admin sets
+  **Who signs in** to your site under Settings, API tokens.
+- When such a session runs out, the editor is given a new one and goes on where
+  it was.
+- New error code `session`.
+- `examples/your-users`: a page and a server that do this, in one small file.
+
 ## 1.2.0 (2026-12-14)
 
 - You allow your own sites now: an admin of a BIMy workspace adds them under

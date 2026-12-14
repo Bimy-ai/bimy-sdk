@@ -57,7 +57,7 @@ can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
 Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
-`support`, `lazy`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
+`support`, `lazy`, `session-url`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
 on a running element is passed to the editor; it does not start again. Changing
 `locale` starts it again in the new language, where it was.
 
@@ -93,6 +93,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `theme`    | `'light'`, `'dark'` or `'system'`. |
 | `uiScale`  | The size of the interface, 0.8 to 1.6. |
 | `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
+| `session`  | Sign your own user in: a function that asks your server for a one-time token. On the element: `session-url`. See [below](#your-own-users-with-no-bimy-login). |
 | `lazy`     | `true`: fetch nothing until the element is about to be scrolled to. |
 | `overlay`  | `false`: draw nothing while the editor starts or when it cannot. Use it when your page has its own cover and its own error message. |
 | `support`  | `'host'`: requests for help arrive as the `support` event instead of opening BIMy's own assistant. |
@@ -150,6 +151,7 @@ back. They reject with a `BimyError`.
 | `not_ready`    | A method was called before `ready`, or after a failure. |
 | `call_failed`  | The editor refused a call. The message says why. |
 | `destroyed`, `reloaded` | `destroy()` or `reload()` was called while something was pending. |
+| `session`      | Your page gave no session, or BIMy refused it. The message says why. |
 | `bundle`, `init`, `app` | The editor itself could not start in the frame. |
 
 Unless `overlay` is `false`, the SDK shows a short message with a **Try again**
@@ -185,8 +187,49 @@ there may be signed in, and on **Sign in there** it is, a moment later.
 The session is kept apart for each site that shows the editor, so signing in on
 your page signs nobody in elsewhere, and your page never holds it.
 
-There is no way yet for your product to sign its own users in without BIMy
-accounts. If you need that, tell us: <hello@bimy.ai>.
+### Your own users, with no BIMy login
+
+Your product knows who its users are. Your server can say so, and they never see
+a BIMy sign-in.
+
+1. In BIMy, under [Settings → API tokens](https://bimy.app/settings/tokens), add
+   your site and set **Who signs in** to **Your site**. Make an API token there.
+2. Give your server one route. It checks your own login and asks BIMy for a
+   session, with your own id for the person:
+
+   ```js
+   app.post('/bimy-session', requireLogin, async (req, res) => {
+     const answer = await fetch('https://bimy.app/api/embed/sessions', {
+       method: 'POST',
+       headers: { authorization: `Bearer ${process.env.BIMY_TOKEN}`, 'content-type': 'application/json' },
+       body: JSON.stringify({ userId: req.user.id, name: req.user.name }),
+     });
+     res.status(answer.status).json(await answer.json());
+   });
+   ```
+
+3. Tell the element where that route is:
+
+   ```html
+   <bimy-editor project="6751c0ffee0123456789abcd" session-url="/bimy-session" style="height: 640px"></bimy-editor>
+   ```
+
+From code it is `session: () => fetch('/bimy-session', { method: 'POST' }).then((r) => r.json())`.
+
+What to know:
+
+- **Each id is a new user.** The first time BIMy sees a `userId` it makes a user
+  for it in your workspace. It is never matched to an existing BIMy account.
+- **They can open every project of your workspace**, like any member. Use a
+  workspace of its own for customers who must not see each other's work.
+- **Plans they scan use the credits** of the account that made the API token.
+- **Never put the API token in a page.** The token your route returns is safe
+  there: it works once, for ten minutes, on a site you set up.
+- To remove a person: `DELETE https://bimy.app/api/embed/users/<your id>`.
+- A browser that blocks all cookies in frames cannot keep the session. The
+  editor then fails with the code `session`.
+
+[`examples/your-users`](examples/your-users) is the whole thing in one small file.
 
 ## With the API
 
@@ -222,7 +265,7 @@ beside:
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.2.0
+npm install github:Bimy-ai/bimy-sdk#v1.3.0
 ```
 
 ```js

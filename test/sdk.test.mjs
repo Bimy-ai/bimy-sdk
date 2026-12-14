@@ -409,3 +409,69 @@ test('loaded by a script tag, the page gets `window.Bimy`', () => {
   assert.equal(dom.window.Bimy.version, version);
   assert.match(version, /^\d+\.\d+\.\d+$/);
 });
+
+test('a page that signs its own users in: the token is asked for, then goes in the first message', async () => {
+  let asked = 0;
+  const { editor, say, posted } = open({ project: 'abc', session: async () => ({ token: `t${++asked}` }) });
+  assert.equal(asked, 0, 'not before the frame is there');
+  say({ type: 'hello' });
+  await settle();
+  assert.deepEqual(posted()[0].message.props, { projectId: 'abc', session: 't1' });
+
+  // The session runs out with the work open: a new one, and no restart.
+  say({ type: 'ready' });
+  await editor.ready;
+  const heard = [];
+  editor.on('signin', () => heard.push('signin'));
+  say({ type: 'event', name: 'signin', payload: null });
+  await settle();
+  const { message } = posted().at(-1);
+  assert.deepEqual([message.type, message.method, message.args], ['call', 'signIn', ['t2']]);
+  assert.equal(editor.status, 'ready');
+  assert.deepEqual(heard, []);
+  editor.destroy();
+});
+
+test('no session, no editor: the reason is told, and no guest is let in instead', async () => {
+  for (const [session, why] of [
+    [async () => { throw new Error('/bimy-session answered 401'); }, /answered 401/],
+    [async () => ({ error: 'nope' }), /did not give/],
+    [() => undefined, /did not give/],
+  ]) {
+    const { editor, say, posted, frame } = open({ session });
+    const first = frame();
+    say({ type: 'hello' });
+    await assert.rejects(editor.ready, (e) => e instanceof BimyError && e.code === 'session' && why.test(e.message));
+    assert.equal(first.contentWindow.posted.length, 0);
+    assert.equal(editor.status, 'failed');
+    editor.destroy();
+  }
+});
+
+test('a session that cannot be renewed is an error, and the editor stays', async () => {
+  let first = true;
+  const { editor, say } = open({ session: async () => { if (!first) throw new Error('signed out'); first = false; return 't'; } });
+  say({ type: 'hello' });
+  await settle();
+  say({ type: 'ready' });
+  await editor.ready;
+  const errors = [];
+  editor.on('error', (e) => errors.push(e.code));
+  say({ type: 'event', name: 'signin', payload: null });
+  await settle();
+  assert.deepEqual(errors, ['session']);
+  assert.equal(editor.status, 'ready');
+  editor.destroy();
+});
+
+test('an answer that comes after the editor is gone goes nowhere', async () => {
+  let give;
+  const { editor, say, frame } = open({ session: () => new Promise((done) => { give = done; }) });
+  const window = frame().contentWindow;
+  say({ type: 'hello' });
+  await settle();
+  editor.destroy();
+  give('late');
+  await settle();
+  assert.equal(window.posted.length, 0);
+});

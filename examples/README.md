@@ -14,6 +14,13 @@ They run against `https://bimy.app`. A page on `localhost` may show the editor
 without being on any list, so they work as they are.
 
 - [`react/BimyEditor.jsx`](react/BimyEditor.jsx): the editor as a React component.
+- [`your-users/server.mjs`](your-users/server.mjs): your own users in the
+  editor, with no BIMy login. A page and the one route your server needs.
+
+  ```sh
+  BIMY_TOKEN=bky_... node examples/your-users/server.mjs
+  ```
+
 - [`plan-to-ifc/`](plan-to-ifc): the server side. A floor plan goes to the BIMy
   API and comes back as an IFC file, as a shell script and as a Node script
   with no dependencies. Both print the address of the project they made; its

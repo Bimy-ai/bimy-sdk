@@ -51,7 +51,7 @@ page) is not answered.
 | frame → page | `hello`  |                         | The frame document is running. Posted to `*`, because the frame does not know its host yet. It carries nothing but the channel. |
 | page → frame | `init`   | `sdk`, `props`          | What to open. |
 | frame → page | `ready`  | `app`                   | The editor is up. `app` is the version of BIMy in the frame. |
-| frame → page | `fail`   | `code`, `message`       | The editor could not start: `bundle`, `init` or `app`. |
+| frame → page | `fail`   | `code`, `message`       | The editor could not start: `bundle`, `init`, `session` or `app`. |
 | frame → page | `event`  | `name`, `payload`       | Something happened in the editor. |
 | page → frame | `call`   | `id`, `method`, `args`  | Ask the editor to do something. |
 | frame → page | `result` | `id`, `ok`, `value` or `error` | The answer to the call with that `id`. |
@@ -71,6 +71,7 @@ its shape before it is used.
 | `uiScale`   | a number from 0.8 to 1.6 |
 | `support`   | `host` |
 | `sample`    | lower-case letters, digits and `-`, up to 64 |
+| `session`   | the one-time token of a site that signs its own users in, up to 4000 characters. The frame spends it before the editor starts; a refusal is `fail` with the code `session`. |
 | `scratch`   | `false`, and only beside `sample` |
 
 ### `event.name`
@@ -84,12 +85,13 @@ its shape before it is used.
 | `sample`   | `{ id, ok, projectId }` or `{ id, ok: false, error }` |
 | `support`  | `{ topic, say, note }`, only when `init.props.support` is `host` |
 | `interact` | `null`. Sent once, on the first pointer, key or wheel in the frame. |
+| `signin`   | `null`. The session a site gave has run out; the page answers with the `signIn` call. Not passed on to listeners. |
 | `escape`   | `null`. Escape reached the frame's window and nothing in the editor had used it. |
 
 ### `call.method`
 
-`navigate(path)`, `setTheme(theme)`, `setUiScale(number)`, `commands()` and
-`run(commandId)`. Any other name is answered with `ok: false`.
+`navigate(path)`, `setTheme(theme)`, `setUiScale(number)`, `commands()`,
+`run(commandId)` and `signIn(token)`. Any other name is answered with `ok: false`.
 
 `openProject`, `reload` and `destroy` in `bimy.js` are not messages:
 `openProject` is `navigate`, and the other two remove the frame.
