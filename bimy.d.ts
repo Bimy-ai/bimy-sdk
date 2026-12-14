@@ -90,6 +90,11 @@ export interface BimyOptions {
   session?: string | (() => SessionAnswer | Promise<SessionAnswer>);
   /** Keep the state a project is opened in, so that `discard()` can go back to it. */
   canDiscard?: boolean;
+  /**
+   * Keep every change to the model in this page until `save()` sends it. `discard()`, a reload
+   * and leaving the page drop it.
+   */
+  draft?: boolean;
   /** `false`: draw nothing while the editor starts or when it cannot. */
   overlay?: boolean;
   /** Your workspace's client id, `bmc_…`. Default: the one in the address of this file. */
@@ -136,7 +141,7 @@ export interface BimyScan {
 /** Whether the open project is saved, and whether there is anything to discard. */
 export interface BimyChange {
   projectId: string;
-  state: 'saved' | 'saving' | 'error' | 'conflict' | 'too-large' | (string & {});
+  state: 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict' | 'too-large' | (string & {});
   /** `true` from the first edit until `save()` or `discard()`. */
   changed: boolean;
 }
@@ -242,7 +247,7 @@ export declare class BimyEditor {
   run(id: string): Promise<{ ok: boolean; text: string }>;
   /** Wait until every change is on BIMy's server. Rejects with `not_saved` if it cannot be. */
   save(): Promise<{ projectId: string }>;
-  /** Put the model back as it was opened, or at the last `save()`. Needs `canDiscard`. */
+  /** Put the model back as it was opened, or at the last `save()`. Needs `canDiscard` or `draft`. */
   discard(): Promise<{ projectId: string; discarded: boolean }>;
   /** Throw the frame away and start a fresh one where the old one was. */
   reload(): Promise<BimyEditor>;
@@ -262,7 +267,7 @@ export declare function mount(target: Element | string, options?: BimyOptions): 
 
 /**
  * The `<bimy-editor>` element. Attributes: `project`, `route`, `theme`,
- * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `client`, `title`. Every editor
+ * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `draft`, `accent`, `view`, `client`, `title`. Every editor
  * event is dispatched on it as `bimy-<name>` with the payload in `detail`.
  */
 export interface BimyEditorElement extends HTMLElement {

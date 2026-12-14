@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 (2026-12-14)
+
+- `draft: true` (the attribute `draft`): the editor sends no change to the model
+  before `save()`, and `discard()` drops what was not saved. `state` in the `change`
+  event is `unsaved` in between.
+- A site can leave out four more parts of the editor, in BIMy under Settings, API
+  tokens: the way to all projects, the account, the notifications and the assistant.
+
 ## 1.7.0 (2026-12-14)
 
 - What this file shows by itself (starting, signed out, not responding, could not

@@ -522,6 +522,17 @@ test('save() and discard() are calls; a refusal keeps the code the editor gave i
   editor.destroy();
 });
 
+test('a draft is an option and an attribute, and is only sent when asked for', async () => {
+  const { editor, posted, start } = open({ draft: true });
+  await start();
+  assert.equal(posted()[0].message.props.draft, true);
+  editor.destroy();
+  const plain = open({});
+  await plain.start();
+  assert.equal('draft' in plain.posted()[0].message.props, false);
+  plain.editor.destroy();
+});
+
 test('discard() starts the editor again when it has to, and does not say so to the page', async () => {
   const { editor, say, posted, start, channel } = open({ project: 'p', canDiscard: true });
   await start();

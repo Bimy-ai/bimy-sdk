@@ -77,6 +77,7 @@ its shape before it is used.
 | `sample`    | lower-case letters, digits and `-`, up to 64 |
 | `session`   | the one-time token of a site that signs its own users in, up to 4000 characters. The frame spends it before the editor starts; a refusal is `fail` with the code `session`. |
 | `canDiscard` | `true`. The frame then keeps the state each project is opened in. |
+| `draft`    | `true`. The frame sends no change to the model before `save()`. `state` of `change` is then `unsaved` while it holds any. |
 | `scratch`   | `false`, and only beside `sample` |
 
 ### `event.name`

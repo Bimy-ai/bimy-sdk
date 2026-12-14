@@ -60,7 +60,7 @@ can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
 Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
-`support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `client`, `origin`, `title`. Changing `project`, `route`, `theme`, `ui-scale`, `accent` or `view`
+`support`, `lazy`, `session-url`, `can-discard`, `draft`, `accent`, `view`, `client`, `origin`, `title`. Changing `project`, `route`, `theme`, `ui-scale`, `accent` or `view`
 on a running element is passed to the editor; it does not start again. Changing
 `locale` starts it again in the new language, where it was.
 
@@ -101,6 +101,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
 | `session`  | Sign your own user in: a function that asks your server for a one-time token. On the element: `session-url`. See [below](#your-own-users-with-no-bimy-login). |
 | `canDiscard` | `true`: keep the state a project is opened in, so that `discard()` can go back to it. On the element: `can-discard`. See [below](#save-and-cancel-buttons-of-your-own). |
+| `draft`    | `true`: keep every change in the page until `save()` sends it. See [below](#a-draft-nothing-is-saved-before-save). |
 | `lazy`     | `true`: fetch nothing until the element is about to be scrolled to. |
 | `overlay`  | `false`: draw nothing while the editor starts or when it cannot. Use it when your page has its own cover and its own error message. |
 | `support`  | `'host'`: requests for help arrive as the `support` event instead of opening BIMy's own assistant. |
@@ -118,7 +119,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `error`        | `BimyError` | It could not start. `error.code` says why. |
 | `route`        | `{ name, path, params }` | The editor went somewhere. |
 | `scan`         | `{ projectId, status, phase, percent, fileName, error }` or `null` | A plan scan as it runs. `status` is `uploading`, `analyzing`, `ready`, `error` or `canceled`. |
-| `change`       | `{ projectId, state, changed }` | The model changed, or was saved. `state` is `saved`, `saving`, `error`, `conflict` or `too-large`. `changed` is `true` from the first edit until `save()` or `discard()`. |
+| `change`       | `{ projectId, state, changed }` | The model changed, or was saved. `state` is `saved`, `saving`, `unsaved` (a draft), `error`, `conflict` or `too-large`. `changed` is `true` from the first edit until `save()` or `discard()`. |
 | `user`         | `{ id, anonymous }` or `null` | Somebody signed in or out. That somebody is there, not who they are. |
 | `theme`        | `'light'` or `'dark'` | The editor's theme changed. |
 | `interact`     | | The visitor used the editor for the first time. Once. |
@@ -220,7 +221,8 @@ and refused by `setAccent()`.
 ### Save and Cancel buttons of your own
 
 The editor saves by itself: an edit is on its way to BIMy's server as soon as it
-is made, and there is no separate draft. If your page has its own Save and
+is made. (For an editor that saves nothing before your Save button is pressed, see
+[the next section](#a-draft-nothing-is-saved-before-save).) If your page has its own Save and
 Cancel, connect them like this:
 
 ```js
@@ -249,6 +251,35 @@ cancelButton.onclick = () => editor.discard();
   history in BIMy.
 - **Until then everybody sees the edits.** An IFC you download before `save()` or
   `discard()` already has them.
+
+### A draft: nothing is saved before Save
+
+With `draft`, changes count only when your Save button says so:
+
+```js
+const editor = await mount('#bimy', { project: id, draft: true });
+
+editor.on('change', ({ changed }) => {
+  saveButton.disabled = cancelButton.disabled = !changed;
+});
+saveButton.onclick = () => editor.save();
+cancelButton.onclick = () => editor.discard();
+```
+
+- **Until `save()`** the changes are in this page only. Colleagues, the API and an
+  IFC you download have the project as it was last saved.
+- **`discard()` drops them** and starts the editor again. `reload()`, `setLocale()`,
+  `destroy()` and closing the page drop them too. The browser asks before the page
+  is closed or reloaded, and the editor asks before another project is opened. Ask
+  yourself before you call `destroy()`: `editor.state.change?.changed` says whether
+  there is anything to lose.
+- **It covers the model**: walls, levels, doors, windows, rooms, types, properties,
+  notes and the place on the map.
+- **Saved at once all the same**: a plan or an IFC file that is uploaded, the
+  project's name and units, the generated sheet set, tasks and files, and a building
+  the assistant designs.
+- **When `save()` rejects with `not_saved`**, what did not arrive is still in the
+  editor, and the next `save()` sends it.
 
 ### Errors
 
@@ -306,12 +337,13 @@ You list them yourself, and the browser enforces the list.
 
 ### Hide Export and Share
 
-Beside each site in that list are two switches, **Export** and **Share**. With
-one off, the editor on that site leaves out those buttons, their menu entries and
-their commands, from the next load of the page. The address of the script has to
+Beside each site in that list are six switches: **Export**, **Share**, **All
+projects** (the house and the way to the other projects), **Account**,
+**Notifications** and **Assistant**. With one off, the editor on that site leaves
+out that button, its menu entries and its commands, from the next load of the page. The address of the script has to
 carry your client id. Your server can still download the IFC through the API, and
 `run()` does not start a hidden command. It is no lock: somebody who may open the
-project in BIMy itself finds both buttons there.
+project in BIMy itself finds the buttons there.
 
 A page opened from a file (`file://…`) is not a site and cannot show the
 editor. Serve it: `node examples/serve.mjs` is enough.
@@ -428,7 +460,7 @@ beside:
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.7.0
+npm install github:Bimy-ai/bimy-sdk#v1.8.0
 ```
 
 ```js
