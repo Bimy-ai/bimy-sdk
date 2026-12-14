@@ -348,6 +348,22 @@ test('`locale` rides on the frame\'s address; a tag that is not one is dropped',
   }
 });
 
+test('what the SDK itself shows is in the editor\'s language, and the error stays English', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const say = { de: ['wird gestartet', 'nicht gestartet', 'Noch einmal versuchen'], 'fr-CA': ['Démarrage', 'n’a pas pu démarrer', 'Réessayer'], es: ['Iniciando', 'no se pudo iniciar', 'Intentar de nuevo'], sv: ['startar', 'kunde inte starta', 'Försök igen'], it: ['Starting the editor', 'could not start here', 'Try again'] };
+  for (const [locale, words] of Object.entries(say)) {
+    const { box, editor, frame } = open({ locale });
+    assert.ok(box.text().includes(words[0]), locale);
+    frame().dispatch('load');
+    t.mock.timers.tick(4000);
+    await assert.rejects(editor.ready, /no BIMy workspace has allowed/);
+    for (const part of words.slice(1)) assert.ok(box.text().includes(part), `${locale}: ${part}`);
+    assert.ok(!box.text().includes('{guide}'));
+    assert.equal(box.find('a').href, 'https://bimy.app/docs/sdk');
+    editor.destroy();
+  }
+});
+
 test('setLocale() starts the editor again in the new language, where it was', async () => {
   const { editor, say, frame, posted, start } = open({ project: 'abc', locale: 'de' });
   await start();

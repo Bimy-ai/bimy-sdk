@@ -304,6 +304,15 @@ You list them yourself, and the browser enforces the list.
 - **On a site that is not on the list** the browser refuses the frame. The SDK
   notices within a few seconds and fails with the code `blocked`.
 
+### Hide Export and Share
+
+Beside each site in that list are two switches, **Export** and **Share**. With
+one off, the editor on that site leaves out those buttons, their menu entries and
+their commands, from the next load of the page. The address of the script has to
+carry your client id. Your server can still download the IFC through the API, and
+`run()` does not start a hidden command. It is no lock: somebody who may open the
+project in BIMy itself finds both buttons there.
+
 A page opened from a file (`file://…`) is not a site and cannot show the
 editor. Serve it: `node examples/serve.mjs` is enough.
 
@@ -419,7 +428,7 @@ beside:
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.6.0
+npm install github:Bimy-ai/bimy-sdk#v1.7.0
 ```
 
 ```js

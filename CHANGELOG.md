@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 (2026-12-14)
+
+- What this file shows by itself (starting, signed out, not responding, could not
+  start) is in the editor's language: `locale`, or the visitor's browser. English,
+  German, French, Spanish and Swedish. `error.message` stays English.
+- Export and Share can be switched off for a site, in BIMy under Settings, API
+  tokens. The page needs its client id. Downloading the IFC through the API goes on
+  working; `run()` refuses a command that is hidden.
+
 ## 1.6.0 (2026-12-14)
 
 - Your client id: `https://bimy.app/sdk.js?client=bmc_…`, or `client` in the

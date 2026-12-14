@@ -1,4 +1,4 @@
-/*! BIMy SDK 1.6.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.7.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
 //   <script type="module" src="https://bimy.app/sdk.js?client=bmc_…"></script>
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.6.0';
+export const version = '1.7.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -122,6 +122,78 @@ function channelId() {
 function localeTag(value) {
   const tag = String(value ?? '').trim();
   return /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/.test(tag) ? tag : '';
+}
+
+// The few sentences this file draws itself, in the editor's languages. What a
+// BimyError says stays English: that is for the developer of the page.
+const WORDS = {
+  en: {
+    starting: 'Starting the editor…',
+    signedOut: 'You were signed out.', signInAgain: 'Sign in on this site again, then reload the editor.',
+    silent: 'The editor stopped responding.', wait: 'A very large model can take a while. If nothing changes, reload it.',
+    failed: 'The editor could not start here.',
+    blocked: 'BIMy may not be allowed on this site yet. The operator of the site can change that: see the {guide}.', guide: 'SDK guide',
+    timeout: 'It took too long to start. Check the connection and try again.',
+    session: 'This site could not sign you in to the editor.',
+    reload: 'Reload the editor', again: 'Try again',
+  },
+  de: {
+    starting: 'Der Editor wird gestartet…',
+    signedOut: 'Sie wurden abgemeldet.', signInAgain: 'Melden Sie sich auf dieser Website erneut an und laden Sie dann den Editor neu.',
+    silent: 'Der Editor reagiert nicht mehr.', wait: 'Ein sehr großes Modell kann eine Weile dauern. Wenn sich nichts ändert, laden Sie den Editor neu.',
+    failed: 'Der Editor konnte hier nicht gestartet werden.',
+    blocked: 'BIMy ist auf dieser Website möglicherweise noch nicht freigegeben. Der Betreiber der Website kann das ändern: siehe {guide}.', guide: 'SDK-Anleitung',
+    timeout: 'Der Start hat zu lange gedauert. Prüfen Sie die Verbindung und versuchen Sie es noch einmal.',
+    session: 'Diese Website konnte Sie nicht im Editor anmelden.',
+    reload: 'Editor neu laden', again: 'Noch einmal versuchen',
+  },
+  fr: {
+    starting: 'Démarrage de l’éditeur…',
+    signedOut: 'Vous avez été déconnecté.', signInAgain: 'Reconnectez-vous sur ce site, puis rechargez l’éditeur.',
+    silent: 'L’éditeur ne répond plus.', wait: 'Un très grand modèle peut prendre un moment. Si rien ne change, rechargez l’éditeur.',
+    failed: 'L’éditeur n’a pas pu démarrer ici.',
+    blocked: 'BIMy n’est peut-être pas encore autorisé sur ce site. L’exploitant du site peut y remédier : voir le {guide}.', guide: 'guide du SDK',
+    timeout: 'Le démarrage a pris trop de temps. Vérifiez la connexion et réessayez.',
+    session: 'Ce site n’a pas pu vous connecter à l’éditeur.',
+    reload: 'Recharger l’éditeur', again: 'Réessayer',
+  },
+  es: {
+    starting: 'Iniciando el editor…',
+    signedOut: 'Se ha cerrado tu sesión.', signInAgain: 'Vuelve a iniciar sesión en este sitio y recarga el editor.',
+    silent: 'El editor ha dejado de responder.', wait: 'Un modelo muy grande puede tardar un poco. Si nada cambia, recarga el editor.',
+    failed: 'El editor no se pudo iniciar aquí.',
+    blocked: 'Puede que BIMy aún no esté permitido en este sitio. El responsable del sitio puede cambiarlo: consulta la {guide}.', guide: 'guía del SDK',
+    timeout: 'Ha tardado demasiado en iniciarse. Comprueba la conexión e inténtalo de nuevo.',
+    session: 'Este sitio no pudo iniciar tu sesión en el editor.',
+    reload: 'Recargar el editor', again: 'Intentar de nuevo',
+  },
+  sv: {
+    starting: 'Redigeraren startar…',
+    signedOut: 'Du har loggats ut.', signInAgain: 'Logga in på den här webbplatsen igen och ladda sedan om redigeraren.',
+    silent: 'Redigeraren svarar inte längre.', wait: 'En mycket stor modell kan ta en stund. Ladda om redigeraren om inget händer.',
+    failed: 'Redigeraren kunde inte starta här.',
+    blocked: 'BIMy är kanske inte tillåtet på den här webbplatsen än. Den som driver webbplatsen kan ändra det: se {guide}.', guide: 'SDK-guiden',
+    timeout: 'Det tog för lång tid att starta. Kontrollera anslutningen och försök igen.',
+    session: 'Webbplatsen kunde inte logga in dig i redigeraren.',
+    reload: 'Ladda om redigeraren', again: 'Försök igen',
+  },
+};
+
+/** The sentences for a language option, or for the visitor's browser without one. */
+function wordsFor(locale) {
+  let wanted = [localeTag(locale)];
+  if (!wanted[0]) {
+    try {
+      wanted = Array.from(window.navigator.languages ?? [window.navigator.language]);
+    } catch {
+      /* no navigator: English */
+    }
+  }
+  for (const tag of wanted) {
+    const words = WORDS[String(tag || '').toLowerCase().split(/[-_]/)[0]];
+    if (words) return words;
+  }
+  return WORDS.en;
 }
 
 /**
@@ -722,6 +794,8 @@ export class BimyEditor {
     this.#teardown(error);
     this.#status = 'failed';
     this.#showVeil('failed', error);
+    // What the page shows is for the visitor. This is for whoever builds the page.
+    console.warn(`[bimy] ${error?.message || error}`);
     this.#emit('error', error);
   }
 
@@ -758,6 +832,7 @@ export class BimyEditor {
       return;
     }
     veil.hidden = false;
+    const words = wordsFor(this.#options.locale);
     const line = (tag, text) => {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -770,36 +845,36 @@ export class BimyEditor {
       spin.setAttribute('aria-hidden', 'true');
       veil.appendChild(spin);
       veil.setAttribute('role', 'status');
-      line('p', 'Starting the editor…');
+      line('p', words.starting);
       return;
     }
     veil.setAttribute('role', 'alert');
     if (kind === 'signedOut') {
-      line('p', 'You were signed out.');
-      line('small', 'Sign in on this site again, then reload the editor.');
+      line('p', words.signedOut);
+      line('small', words.signInAgain);
     } else if (kind === 'silent') {
-      line('p', 'The editor stopped responding.');
-      line('small', 'A very large model can take a while. If nothing changes, reload it.');
+      line('p', words.silent);
+      line('small', words.wait);
     } else {
-      line('p', 'The editor could not start here.');
+      line('p', words.failed);
       const why = line('small', '');
-      const text = String(error?.message || '');
-      const at = text.indexOf(DOCS_URL);
-      if (at >= 0) {
-        why.append(text.slice(0, at));
+      // The one sentence with a way out in it keeps its link. A reason that only
+      // the editor knows is printed as it came.
+      if (error?.code === 'blocked') {
+        const [before, after] = words.blocked.split('{guide}');
         const link = document.createElement('a');
         link.href = DOCS_URL;
         link.target = '_blank';
         link.rel = 'noopener';
-        link.textContent = 'the SDK guide';
-        why.append(link, '.');
+        link.textContent = words.guide;
+        why.append(before, link, after);
       } else {
-        why.textContent = text;
+        why.textContent = (['timeout', 'session'].includes(error?.code) && words[error.code]) || String(error?.message || '');
       }
     }
     const again = document.createElement('button');
     again.type = 'button';
-    again.textContent = kind === 'silent' || kind === 'signedOut' ? 'Reload the editor' : 'Try again';
+    again.textContent = kind === 'silent' || kind === 'signedOut' ? words.reload : words.again;
     again.addEventListener('click', () => this.reload());
     veil.appendChild(again);
   }
