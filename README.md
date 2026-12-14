@@ -4,9 +4,12 @@ The [BIMy](https://bimy.ai) editor on your own page: floor plan in, building
 model out, with 2D and 3D editing and IFC export, inside your product.
 
 ```html
-<script type="module" src="https://bimy.app/sdk.js"></script>
+<script type="module" src="https://bimy.app/sdk.js?client=YOUR_CLIENT_ID"></script>
 <bimy-editor style="height: 640px"></bimy-editor>
 ```
+
+These two lines, with your client id in them, are under
+[Settings → API tokens](https://bimy.app/settings/tokens) in BIMy.
 
 One file. No dependencies, no build step, MIT licence.
 
@@ -47,7 +50,7 @@ frame can.
 ### As an element
 
 ```html
-<script type="module" src="https://bimy.app/sdk.js"></script>
+<script type="module" src="https://bimy.app/sdk.js?client=YOUR_CLIENT_ID"></script>
 
 <bimy-editor project="6751c0ffee0123456789abcd" theme="dark" style="height: 640px"></bimy-editor>
 ```
@@ -57,7 +60,7 @@ can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
 Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
-`support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `origin`, `title`. Changing `project`, `route`, `theme`, `ui-scale`, `accent` or `view`
+`support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `client`, `origin`, `title`. Changing `project`, `route`, `theme`, `ui-scale`, `accent` or `view`
 on a running element is passed to the editor; it does not start again. Changing
 `locale` starts it again in the new language, where it was.
 
@@ -68,7 +71,7 @@ value in `event.detail`. `element.editor` is the running editor and
 ### From code
 
 ```js
-import { mount } from 'https://bimy.app/sdk.js';
+import { mount } from 'https://bimy.app/sdk.js?client=YOUR_CLIENT_ID';
 
 const editor = await mount('#bimy', { project: '6751c0ffee0123456789abcd' });
 
@@ -93,6 +96,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `theme`    | `'light'`, `'dark'`, `'system'` or a colour scheme such as `'nord'`. See [below](#language-and-colour-scheme). |
 | `accent`   | Your accent colour, such as `'#0f766e'`. See [below](#your-own-colour). |
 | `view`     | How a project opens: `'3d'`, `'2d'` or `'plan'`. See [below](#2d-3d-and-the-floor-plan). |
+| `client`   | Your client id, when the script does not come from `sdk.js?client=…`. |
 | `uiScale`  | The size of the interface, 0.8 to 1.6. |
 | `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
 | `session`  | Sign your own user in: a function that asks your server for a one-time token. On the element: `session-url`. See [below](#your-own-users-with-no-bimy-login). |
@@ -269,6 +273,23 @@ Unless `overlay` is `false`, the SDK shows a short message with a **Try again**
 button when the editor cannot start, and **Reload the editor** when it stops
 answering.
 
+## Your client id
+
+Every workspace has one. It begins with `bmc_` and stands in the address of the
+script: `https://bimy.app/sdk.js?client=bmc_…`.
+
+- **The script answers your sites only.** BIMy compares the `Origin` of the page
+  that asks with the list of your sites, and allows a listed one by name
+  (`Access-Control-Allow-Origin`). Any other gets a `403` that says why.
+- **So does the frame.** It can stand only on a site of that workspace.
+- **You have no CORS to set up.** The editor talks to BIMy from inside its frame;
+  your page makes no request to our API.
+- **It is not a secret.** The API token is: that stays on your server.
+- When you bundle the SDK or serve it yourself, pass it: `mount('#bimy', { client: 'bmc_…' })`
+  or `client="bmc_…"` on the element.
+
+An address without a client id goes on working. Company sign-in needs one.
+
 ## Which sites can show the editor
 
 You list them yourself, and the browser enforces the list.
@@ -287,6 +308,19 @@ A page opened from a file (`file://…`) is not a site and cannot show the
 editor. Serve it: `node examples/serve.mjs` is enough.
 
 ## Signing in
+
+You choose who signs people in for each site, under
+[Settings → API tokens](https://bimy.app/settings/tokens), **Who signs in**:
+
+| | |
+| - | - |
+| **Visitors, with BIMy** | The default. People start as guests and can use a BIMy account. |
+| **Your site**           | Your server says who the person is. [Below](#your-own-users-with-no-bimy-login). |
+| **Your company**        | Your identity provider does, over SAML 2.0. [Below](#company-sign-in-with-saml). |
+
+With the last two, everybody works in one workspace, yours.
+
+### With BIMy
 
 A visitor starts as a guest and can scan a plan and draw without an account.
 A project of your workspace opens for somebody who is signed in to BIMy and
@@ -342,6 +376,15 @@ What to know:
 
 [`examples/your-users`](examples/your-users) is the whole thing in one small file.
 
+### Company sign-in with SAML
+
+The editor shows one button, and it opens your identity provider in a new tab.
+When the person is done there, the tab closes and the editor opens the project.
+Nothing in your page changes: it needs the script address with your client id.
+
+Setting it up, what has to be in the answer, and how requests and answers are
+signed: <https://bimy.app/docs/saml>
+
 ## With the API
 
 The SDK shows a model. The [BIMy API](https://bimy.app/docs/api) makes one, from
@@ -370,13 +413,13 @@ The hosted file is the simplest, and it always matches the editor it is served
 beside:
 
 ```html
-<script type="module" src="https://bimy.app/sdk.js"></script>
+<script type="module" src="https://bimy.app/sdk.js?client=YOUR_CLIENT_ID"></script>
 ```
 
 To bundle it with your own code:
 
 ```sh
-npm install github:Bimy-ai/bimy-sdk#v1.4.0
+npm install github:Bimy-ai/bimy-sdk#v1.6.0
 ```
 
 ```js

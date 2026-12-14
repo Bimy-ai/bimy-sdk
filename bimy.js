@@ -1,7 +1,7 @@
-/*! BIMy SDK 1.5.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
+/*! BIMy SDK 1.6.0 | MIT | https://github.com/Bimy-ai/bimy-sdk */
 // The BIMy editor on your page.
 //
-//   <script type="module" src="https://bimy.app/sdk.js"></script>
+//   <script type="module" src="https://bimy.app/sdk.js?client=bmc_…"></script>
 //   <bimy-editor project="6650f0c2a1b2c3d4e5f60718" style="height: 640px"></bimy-editor>
 //
 // or, from code:
@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.5.0';
+export const version = '1.6.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -77,6 +77,18 @@ function ownOrigin() {
     /* bundled, or import.meta is not a URL here */
   }
   return DEFAULT_ORIGIN;
+}
+
+/** A workspace's public client id (Settings, API tokens), or ''. */
+const clientId = (value) => (/^bmc_[A-Za-z0-9]{24}$/.test(String(value ?? '')) ? String(value) : '');
+
+/** The client id this file was loaded with: `sdk.js?client=bmc_…`. */
+function ownClient() {
+  try {
+    return clientId(new URL(import.meta.url).searchParams.get('client'));
+  } catch {
+    return '';
+  }
 }
 
 function cleanOrigin(raw) {
@@ -515,6 +527,8 @@ export class BimyEditor {
     const locale = localeTag(this.#options.locale);
     const query = new URLSearchParams({ sdk: version });
     if (locale) query.set('locale', locale);
+    const client = clientId(this.#options.client) || ownClient();
+    if (client) query.set('client', client);
     for (const site of hostSites()) query.append('host', site);
     iframe.src = `${this.#origin}${FRAME_PATH}?${query}#c=${encodeURIComponent(this.#channel)}`;
     this.#iframe = iframe;
@@ -809,6 +823,7 @@ export class BimyEditor {
  *   function that asks your server for one, since a token works once
  * @param {boolean} [options.lazy]     start when the element is about to be scrolled to
  * @param {boolean} [options.overlay]  false: draw nothing while starting or when it fails
+ * @param {string} [options.client]    your workspace's client id; default: the one in this file's address
  * @param {string} [options.origin]    another BIMy deployment than https://bimy.app
  * @param {string} [options.title]     the frame's accessible name
  * @param {number} [options.timeout]   how long the editor may take to start, in ms
@@ -844,7 +859,7 @@ export function mount(target, options = {}) {
 
 // ── <bimy-editor> ───────────────────────────────────────────────────────────
 
-const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url', 'can-discard', 'accent', 'view'];
+const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy', 'session-url', 'can-discard', 'accent', 'view', 'client'];
 // The events the element re-dispatches as `bimy-<name>`, with the payload in `detail`.
 const ELEMENT_EVENTS = [
   'ready', 'error', 'route', 'user', 'theme', 'scan', 'change', 'sample', 'support',
@@ -925,6 +940,7 @@ export function defineElement(name = 'bimy-editor') {
           accent: this.getAttribute('accent') || undefined,
           locale: this.getAttribute('locale') || undefined,
           origin: this.getAttribute('origin') || undefined,
+          client: this.getAttribute('client') || undefined,
           sample: this.getAttribute('sample') || undefined,
           support: this.getAttribute('support') || undefined,
           lazy: this.hasAttribute('lazy'),

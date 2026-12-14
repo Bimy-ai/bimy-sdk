@@ -54,6 +54,19 @@ test('the frame it makes: BIMy\'s frame document, this version, a channel of its
   editor.destroy();
 });
 
+test('the frame is told the client id, and only a real one', () => {
+  const id = `bmc_${'aB3'.repeat(8)}`;
+  const said = (options) => {
+    const { editor, frame } = open(options);
+    const value = new URL(frame().src).searchParams.get('client');
+    editor.destroy();
+    return value;
+  };
+  assert.equal(said({ client: id }), id);
+  assert.equal(said({}), null);
+  for (const bad of ['bmc_short', `${id}&x=1`, 'javascript:1']) assert.equal(said({ client: bad }), null);
+});
+
 test('the frame is asked for with the page it is on, and the pages above it', () => {
   const plain = open();
   assert.deepEqual(new URL(plain.frame().src).searchParams.getAll('host'), [HOST]);

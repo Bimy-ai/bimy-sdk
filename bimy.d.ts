@@ -92,6 +92,8 @@ export interface BimyOptions {
   canDiscard?: boolean;
   /** `false`: draw nothing while the editor starts or when it cannot. */
   overlay?: boolean;
+  /** Your workspace's client id, `bmc_…`. Default: the one in the address of this file. */
+  client?: string;
   /** Another BIMy deployment than `https://bimy.app`. */
   origin?: string;
   /** The frame's accessible name. Default: "BIMy editor". */
@@ -260,7 +262,7 @@ export declare function mount(target: Element | string, options?: BimyOptions): 
 
 /**
  * The `<bimy-editor>` element. Attributes: `project`, `route`, `theme`,
- * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `title`. Every editor
+ * `ui-scale`, `origin`, `sample`, `support`, `lazy`, `session-url`, `can-discard`, `accent`, `view`, `client`, `title`. Every editor
  * event is dispatched on it as `bimy-<name>` with the payload in `detail`.
  */
 export interface BimyEditorElement extends HTMLElement {

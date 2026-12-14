@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 (2026-12-14)
+
+- Your client id: `https://bimy.app/sdk.js?client=bmc_…`, or `client` in the
+  options and on the element. The script and the frame then answer the sites of
+  your workspace only. An address without one goes on working.
+- Company sign-in with SAML 2.0, set up in BIMy. The page needs the client id and
+  nothing else: <https://bimy.app/docs/saml>
+
 ## 1.5.0 (2026-12-14)
 
 - Your accent colour: `accent` on the element or in the options, and
