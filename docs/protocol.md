@@ -7,10 +7,13 @@ and audited.
 ## The frame
 
 ```
-https://bimy.app/embed/frame.html?sdk=<version of bimy.js>#c=<channel>
+https://bimy.app/embed/frame.html?sdk=<version of bimy.js>[&locale=<tag>]#c=<channel>
 ```
 
 - `channel` is a random id made for this one frame. Every message carries it.
+- `locale`, when the host chose a language, is on the address rather than in
+  `init`: the editor reads it before its first module runs, so nothing is drawn
+  in another language first. A change of language is a new frame.
 - Nothing about the project or the visitor is in the address. It goes in the
   first message.
 - The frame is served with a `Content-Security-Policy: frame-ancestors …` header

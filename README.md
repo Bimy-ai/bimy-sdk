@@ -56,9 +56,10 @@ Leave `project` out and the editor opens on its start screen, where a visitor
 can upload a plan or start drawing. The element needs a height: the editor
 fills the box it is given.
 
-Attributes: `project`, `route`, `theme`, `ui-scale`, `sample`, `support`,
-`lazy`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
-on a running element is passed to the editor; it does not start again.
+Attributes: `project`, `route`, `theme`, `ui-scale`, `locale`, `sample`,
+`support`, `lazy`, `origin`, `title`. Changing `project`, `route`, `theme` or `ui-scale`
+on a running element is passed to the editor; it does not start again. Changing
+`locale` starts it again in the new language, where it was.
 
 Every event below is dispatched on the element as `bimy-<name>`, with the
 value in `event.detail`. `element.editor` is the running editor and
@@ -91,6 +92,7 @@ arguments and returns the editor at once, with `editor.ready` to wait on.
 | `route`    | Or a screen: `'/new'` (the start screen, the default), `'/'` (the projects list of a signed-in visitor; a guest lands on the start screen), `'/projects/<id>'`, or `'auto'` for the project this visitor last had open here. |
 | `theme`    | `'light'`, `'dark'` or `'system'`. |
 | `uiScale`  | The size of the interface, 0.8 to 1.6. |
+| `locale`   | The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'`. A tag like `'de-AT'` works too. Leave it out and the editor follows the visitor's browser. |
 | `lazy`     | `true`: fetch nothing until the element is about to be scrolled to. |
 | `overlay`  | `false`: draw nothing while the editor starts or when it cannot. Use it when your page has its own cover and its own error message. |
 | `support`  | `'host'`: requests for help arrive as the `support` event instead of opening BIMy's own assistant. |
@@ -127,6 +129,7 @@ is told the last value. The same four are in `editor.state`.
 | `openProject(id)`   | Open one project. |
 | `setTheme(theme)`   | Follow your own light and dark switch. |
 | `setUiScale(n)`     | Change the size of the interface. |
+| `setLocale(id)`     | Change the language. The editor starts again in it, where it was. |
 | `commands()`        | What the editor can do right now: its command palette as a list, each entry with `enabled`. |
 | `run(id)`           | Run one of those commands. Resolves with `{ ok, text }`; the text is written for a person. |
 | `reload()`          | Throw the frame away and start a fresh one where the old one was. |

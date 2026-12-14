@@ -55,6 +55,8 @@ export interface BimyOptions {
   theme?: BimyTheme;
   /** The size of the interface, 0.8 to 1.6. */
   uiScale?: number;
+  /** The interface language: `'en'`, `'de'`, `'fr'`, `'es'` or `'sv'` (a tag like `'de-AT'` works too). Default: the visitor's browser. */
+  locale?: string;
   /** Start only when the element is about to be scrolled to. */
   lazy?: boolean;
   /** `false`: draw nothing while the editor starts or when it cannot. */
@@ -184,6 +186,8 @@ export declare class BimyEditor {
   setTheme(theme: BimyTheme): Promise<void>;
   /** 0.8 to 1.6. */
   setUiScale(scale: number): Promise<void>;
+  /** Start the editor again in another language, where it was. */
+  setLocale(locale: string): Promise<BimyEditor>;
   /** What the editor can do right now: its command palette as a list. */
   commands(): Promise<BimyCommand[]>;
   /** Run one command by id. The text is written to be shown to a person. */

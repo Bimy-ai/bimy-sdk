@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (2026-12-11)
+
+- `locale` option and attribute: the editor in German, French, Spanish or
+  Swedish (`'de'`, `'fr'`, `'es'`, `'sv'`), or English. Without it the editor
+  follows the visitor's browser.
+- `setLocale(id)` starts the editor again in another language, where it was.
+
 ## 1.0.0 (2026-12-07)
 
 The first release.

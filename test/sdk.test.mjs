@@ -311,6 +311,27 @@ test('reload() starts a new frame on a new channel, where the old one was', asyn
   editor.destroy();
 });
 
+test('`locale` rides on the frame\'s address; a tag that is not one is dropped', () => {
+  for (const [given, expected] of [['de', 'de'], ['de-AT', 'de-AT'], ['sv_SE', 'sv_SE'], ['', null], ['<b>', null], [undefined, null]]) {
+    const { editor, frame } = open({ locale: given });
+    assert.equal(new URL(frame().src).searchParams.get('locale'), expected);
+    editor.destroy();
+  }
+});
+
+test('setLocale() starts the editor again in the new language, where it was', async () => {
+  const { editor, say, frame, posted, start } = open({ project: 'abc', locale: 'de' });
+  await start();
+  say({ type: 'event', name: 'route', payload: { name: 'project', path: '/projects/abc', params: { id: 'abc' } } });
+  const again = editor.setLocale('fr');
+  assert.equal(new URL(frame().src).searchParams.get('locale'), 'fr');
+  say({ type: 'hello' });
+  assert.deepEqual(posted()[0].message.props, { route: '/projects/abc' });
+  say({ type: 'ready', app: '' });
+  assert.equal(await again, editor);
+  editor.destroy();
+});
+
 test('`lazy` fetches nothing until the element is about to be seen', () => {
   const box = dom.box();
   const editor = createEditor(box, { lazy: true });

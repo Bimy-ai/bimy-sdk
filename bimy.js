@@ -21,7 +21,7 @@
 //
 // This file has no dependencies and no build step.
 
-export const version = '1.0.0';
+export const version = '1.1.0';
 
 /** The message protocol this file speaks with the frame. */
 export const PROTOCOL = 1;
@@ -93,6 +93,15 @@ function channelId() {
   } catch {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   }
+}
+
+/**
+ * A language tag the editor can be asked for ('de', 'de-AT', 'sv'), or ''.
+ * Anything else is dropped here and the editor follows the visitor's browser.
+ */
+function localeTag(value) {
+  const tag = String(value ?? '').trim();
+  return /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/.test(tag) ? tag : '';
 }
 
 /** What the frame is told to open. Only these keys ever cross the boundary. */
@@ -273,6 +282,15 @@ export class BimyEditor {
     return this.#call('setTheme', [String(theme)]);
   }
 
+  /**
+   * The interface language: 'en', 'de', 'fr', 'es' or 'sv' (a tag like 'de-AT'
+   * works too). The editor starts again in it, where it was.
+   */
+  setLocale(locale) {
+    this.#options = { ...this.#options, locale };
+    return this.reload();
+  }
+
   /** Interface scale, 0.8 to 1.6. */
   setUiScale(scale) {
     return this.#call('setUiScale', [Number(scale)]);
@@ -394,7 +412,10 @@ export class BimyEditor {
     // full-screen view, and a headset for walking a model.
     iframe.allow = 'clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    iframe.src = `${this.#origin}${FRAME_PATH}?sdk=${encodeURIComponent(version)}#c=${encodeURIComponent(this.#channel)}`;
+    // The language rides on the URL, not in `init`: the editor reads it before
+    // its first module runs, so not one word is drawn in another language first.
+    const locale = localeTag(this.#options.locale);
+    iframe.src = `${this.#origin}${FRAME_PATH}?sdk=${encodeURIComponent(version)}${locale ? `&locale=${encodeURIComponent(locale)}` : ''}#c=${encodeURIComponent(this.#channel)}`;
     this.#iframe = iframe;
 
     window.addEventListener('message', this.#onMessage);
@@ -643,6 +664,7 @@ export class BimyEditor {
  * @param {string} [options.route]     or a route: '/new' (default), '/', '/projects/<id>', 'auto'
  * @param {'light'|'dark'|'system'} [options.theme]
  * @param {number} [options.uiScale]   0.8 to 1.6
+ * @param {string} [options.locale]    'en', 'de', 'fr', 'es' or 'sv'; default: the visitor's browser
  * @param {boolean} [options.lazy]     start when the element is about to be scrolled to
  * @param {boolean} [options.overlay]  false: draw nothing while starting or when it fails
  * @param {string} [options.origin]    another BIMy deployment than https://bimy.app
@@ -679,7 +701,7 @@ export function mount(target, options = {}) {
 
 // ── <bimy-editor> ───────────────────────────────────────────────────────────
 
-const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'origin', 'sample', 'support', 'lazy'];
+const ATTRIBUTES = ['project', 'route', 'theme', 'ui-scale', 'locale', 'origin', 'sample', 'support', 'lazy'];
 // The events the element re-dispatches as `bimy-<name>`, with the payload in `detail`.
 const ELEMENT_EVENTS = [
   'ready', 'error', 'route', 'user', 'theme', 'scan', 'sample', 'support',
@@ -754,6 +776,7 @@ export function defineElement(name = 'bimy-editor') {
           route: this.getAttribute('route') || undefined,
           theme: this.getAttribute('theme') || undefined,
           uiScale: this.getAttribute('ui-scale') || undefined,
+          locale: this.getAttribute('locale') || undefined,
           origin: this.getAttribute('origin') || undefined,
           sample: this.getAttribute('sample') || undefined,
           support: this.getAttribute('support') || undefined,

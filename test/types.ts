@@ -15,6 +15,7 @@ async function page(): Promise<void> {
   if (first) (await editor.run(first.id)).text.trim();
   await editor.setTheme('system');
   await editor.setUiScale(1);
+  await editor.setLocale('de');
   const same: BimyEditor = await editor.reload();
   same.destroy();
 
